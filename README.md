@@ -1,6 +1,92 @@
 # Meridian Warehousing
 
-Project Meridian capstone, Package 07: inventory, demand and stock cover.
+Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-Status: Phase 0, explore and plan.
+**Status:** Phase 0 complete. Next: Phase 1, landing and Bronze.
+
+## Environments
+
+| Target | Catalog | Schedules | Deploys from |
+|---|---|---|---|
+| `dev` | `meridian_t08_dev` | Paused | Any phase branch |
+| `prod` | `meridian_t08` | Active | `main` only |
+
+Both catalogs hold the schemas `landing`, `bronze`, `silver`, `gold`, `gov` and `ops`, and the managed volume `landing.raw_files`.
+
+```
+databricks auth login --host <workspace-url> --profile meridian
+databricks bundle validate -t dev
+databricks bundle deploy -t dev
+```
+
+## Data profile
+
+Queries are in `src/profiling/`. Column names were confirmed with `DESCRIBE`.
+
+| Table | Finding |
+|---|---|
+| `inventory` | Weekly snapshot, 1998-01-01 to 2002-12-26. 585,000 rows in a 13-week quarter: 9,000 items x 5 warehouses x 13 weeks. No duplicate keys. About 5% of quantities are null and about 0.1% are zero |
+| `warehouse` | 5 rows, all in Williamson County, **Tennessee** |
+| `item` | 18,000 `i_item_sk` for 9,000 `i_item_id`; an item id has 1 to 3 source versions. 48 null prices, 52 null wholesale costs |
+| `catalog_sales` | About 126,000 order lines in each fourth quarter, about 41,000 in a first or second quarter. Order number plus item is unique. A few hundred null warehouses and quantities per quarter |
+| `date_dim` | One row per calendar day |
+
+Sensitive columns: `i_wholesale_cost` and the stock value derived from it.
+
+## Design note
+
+| Entity | Type | Grain |
+|---|---|---|
+| `fct_inventory_snapshot` | Fact, semi-additive | One row per snapshot week, warehouse and item |
+| `fct_weekly_demand` | Fact, additive | One row per week, warehouse and item |
+| `dim_item` | Dimension, SCD Type 2 | One row per item and price version |
+| `dim_warehouse` | Dimension | One row per warehouse |
+| `dim_date` | Dimension | One row per day |
+
+Row-filter dimension: warehouse state, with a state-to-warehouse hierarchy.
+
+### KPIs (draft, final in Phase 3)
+
+| KPI | Definition |
+|---|---|
+| Units on hand | Sum across warehouses and items, taken at the last snapshot in the period |
+| Stock value | Closing units x wholesale cost |
+| Stock-out rate | Item-warehouse pairs with zero units / pairs with a counted quantity, at the closing snapshot |
+| Weeks of cover | Closing units / average weekly demand |
+| Slow-mover share | Threshold to be agreed |
+
+## Design decisions
+
+| Decision | Options considered | Reason for the choice |
+|---|---|---|
+| Quarter: 2002 Q4 | Any quarter from 1998 to 2002 | Fourth quarters have about three times the demand of first quarters, which gives weeks of cover a firmer base. 2002 Q4 is the latest, has 13 complete snapshots, and in the subset has zero stock in 4 of 5 warehouses |
+| Subset: 1,000 items by hash of the item key | All 9,000 items; first 1,000 keys | 5,000 rows a week instead of 45,000. The hash is repeatable and does not favour low keys |
+| One batch is one weekly snapshot | Random row split | A partial week would understate a closing balance |
+| SCD2 business key: `i_item_sk` | `i_item_id` | Inventory and sales both reference `i_item_sk`. Using `i_item_id` would mix the source's own versions with the simulated price changes |
+| Null quantity is kept and recorded | Quarantine it; treat it as zero | It means "not counted". Calling it zero would inflate stock-outs, and dropping it would hide a real source issue |
+| Separate dev and prod catalogs | One catalog with prefixed schemas | Code is identical and only one variable changes |
+| Bind the Section 5 objects in prod | Recreate them; reference them as variables | Keeps the existing objects and puts them under the bundle. `prevent_destroy` guards against removal |
+| One pipeline for all layers | One pipeline per layer | Free Edition allows one active pipeline per type |
+| Config-driven, Python only | Hard-coded values; mixed SQL and Python | Settings change without code edits, and one language covers every layer |
+
+## Platform checks
+
+- `is_account_group_member` and `is_member` both recognise groups created in workspace settings. The project uses `is_account_group_member`.
+- System tables readable: `billing.usage`, `query.history` (rows returned); `lakeflow.jobs`, `lakeflow.job_run_timeline`, `lakeflow.job_task_run_timeline`, `lakeflow.pipelines`, `access.table_lineage` (readable, still empty because nothing has run yet).
+
+## Deviations from the brief
+
+| Deviation | Reason |
+|---|---|
+| Extra catalog `meridian_t08_dev` | Two bundle targets in one Free Edition workspace need separate data |
+| Bundle created in Phase 0, not Phase 5 | Every object is deployed as code from the start |
+| Demo warehouse states in `dev` only | All 5 source warehouses are in Tennessee, so a state filter cannot restrict anything on the real data. `prod` keeps the real states and restricts by warehouse. `dev` assigns demo states (1 and 2 = TN, 3 and 4 = GA, 5 = KY) to prove the state level works with the same security code. One setting per target controls it. Rejected: real data only (state restriction could not be shown) and demo states everywhere (prod would hold invented values) |
+
+## Documentation used
+
+- [Free Edition limitations](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations)
+- [Bundle deployment modes](https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes)
+- [Bundle resources](https://docs.databricks.com/aws/en/dev-tools/bundles/resources)
+- [Bundle commands](https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands)
+- [is_account_group_member](https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member)

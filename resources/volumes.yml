@@ -1,0 +1,9 @@
+# Landing zone for incoming files
+resources:
+  volumes:
+    raw_files:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.landing.name}
+      name: raw_files
+      volume_type: MANAGED
+      comment: Landing zone for batch file drops
