@@ -23,7 +23,6 @@ sync:
     - CLAUDE.md
     - project-context/**
     - evidence/**
-    - .github/**
 
 # Development mode prefixes resource names. Schemas must keep the names the brief sets.
 experimental:
