@@ -20,6 +20,20 @@ databricks bundle validate -t dev
 databricks bundle deploy -t dev
 ```
 
+## Where each part is implemented
+
+| Topic | Code | Result in Databricks |
+|---|---|---|
+| Medallion Architecture | `resources/schemas.yml`, `src/pipeline/` with one folder per layer | Schemas `landing`, `bronze`, `silver`, `gold` (Silver and Gold are filled in Phases 2 and 3) |
+| Landing zone (managed volume) | `resources/volumes.yml`, `src/landing/` | `landing.raw_files` |
+| Auto Loader | `src/pipeline/bronze/bronze_tables.py`, the `cloudFiles` reader | `bronze.*` streaming tables |
+| Lineage columns | `src/pipeline/bronze/bronze_tables.py` | `_source_file`, `_ingested_at`, `_batch_number` |
+| Declarative pipeline | `resources/pipeline.yml` | Jobs & Pipelines, `meridian_t08_pipeline` |
+| Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
+| Bundle, dev and prod | `databricks.yml` | Both catalogs |
+| Settings | `config/` | Read at run time |
+| Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
+
 ## Data profile
 
 Queries are in `src/profiling/`. Column names were confirmed with `DESCRIBE`.
@@ -108,6 +122,7 @@ databricks bundle run meridian_job -t dev --params batch_number=4    # land a ch
 
 ## Platform checks
 
+- The repository is connected to the workspace as a Git folder.
 - `is_account_group_member` and `is_member` both recognise groups created in workspace settings. The project uses `is_account_group_member`.
 - System tables readable: `billing.usage`, `query.history` (rows returned); `lakeflow.jobs`, `lakeflow.job_run_timeline`, `lakeflow.job_task_run_timeline`, `lakeflow.pipelines`, `access.table_lineage` (readable, still empty because nothing has run yet).
 
