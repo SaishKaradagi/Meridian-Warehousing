@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 0 complete. Next: Phase 1, landing and Bronze.
+**Status:** Phase 1 complete in `dev`. Next: Phase 2, Silver and visual data prep.
 
 ## Environments
 
@@ -70,6 +70,42 @@ Row-filter dimension: warehouse state, with a state-to-warehouse hierarchy.
 | One pipeline for all layers | One pipeline per layer | Free Edition allows one active pipeline per type |
 | Config-driven, Python only | Hard-coded values; mixed SQL and Python | Settings change without code edits, and one language covers every layer |
 
+## Landing and Bronze
+
+One job, `meridian_t08_job`, lands a batch and then updates the pipeline.
+
+```
+databricks bundle run meridian_job -t dev                            # land the next batch
+databricks bundle run meridian_job -t dev --params batch_number=4    # land a chosen batch
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Settings | `config/entities.yml`, `config/landing.yml` | Entities, quarter, bad rows, price changes, demo states |
+| Simulator | `src/landing/` | Writes one weekly snapshot per batch to `<volume>/<entity>/batch_NN/` |
+| Bronze | `src/pipeline/bronze/bronze_tables.py` | One streaming table per configured entity, with `_source_file`, `_ingested_at` and `_batch_number` |
+| Landing log | `ops.landing_log` | Rows landed per entity and batch, used for reconciliation |
+
+| Decision | Options considered | Reason for the choice |
+|---|---|---|
+| Auto Loader (`cloudFiles`) | `COPY INTO`; full reload | Remembers which files it has read, so each update processes only new ones |
+| All business columns stay text in Bronze | Infer types | A value of the wrong type is kept and judged in Silver, not lost at ingestion |
+| Bad rows are extra copies of real rows | Damage real rows | The clean rows must equal the source, which makes Silver provable |
+| `pipelines.reset.allowed` is false | Default | A full refresh would erase the append-only history |
+| 30 days of deleted-file retention | Default of 7 | Time travel stays possible for the length of the project |
+| `rows_per_batch` cannot change after batch 1 | Allow any value | A new size selects other items and breaks the closing balance |
+
+**Result over three batches in `dev`:** Bronze equals the landing log for every entity and batch. Each update added one inventory file and 5,035 rows (5,000 real, 35 bad). All 15,000 real rows match the source quantity. Checks are in `tests/phase_1_bronze_checks.sql`.
+
+### Quota engineering
+
+| Lever | Effect |
+|---|---|
+| One quarter | 585,000 rows instead of 11.7 million |
+| 1,000 of 9,000 items | 65,000 rows in the quarter, 5,000 per batch |
+| Five demand columns | `catalog_sales` has 34 |
+| Incremental, triggered updates | Only new files are read, and compute stops afterwards |
+
 ## Platform checks
 
 - `is_account_group_member` and `is_member` both recognise groups created in workspace settings. The project uses `is_account_group_member`.
@@ -89,4 +125,9 @@ Row-filter dimension: warehouse state, with a state-to-warehouse hierarchy.
 - [Bundle deployment modes](https://docs.databricks.com/aws/en/dev-tools/bundles/deployment-modes)
 - [Bundle resources](https://docs.databricks.com/aws/en/dev-tools/bundles/resources)
 - [Bundle commands](https://docs.databricks.com/aws/en/dev-tools/cli/bundle-commands)
+- [Pipeline table reference](https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-table)
+- [Pipeline properties](https://docs.databricks.com/aws/en/ldp/properties)
+- [Creating tables in a loop](https://docs.databricks.com/aws/en/ldp/developer/python-dev)
+- [Auto Loader and CSV options](https://docs.databricks.com/aws/en/spark/api-options)
+- [Table history and time travel](https://docs.databricks.com/aws/en/delta/history)
 - [is_account_group_member](https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member)
