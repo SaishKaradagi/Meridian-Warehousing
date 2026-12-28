@@ -1,0 +1,24 @@
+# Private working notes: local only, never committed
+CLAUDE.md
+.claude/
+project-context/
+
+# Databricks CLI and bundle state
+.databricks/
+.databrickscfg
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+*.token
+
+# Trainer material
+*.dbc
+
+# Python and OS
+__pycache__/
+.venv/
+.DS_Store
+Thumbs.db
