@@ -1,0 +1,60 @@
+# Meridian Warehousing: root of the Declarative Automation Bundle
+bundle:
+  name: meridian_t08
+  engine: direct
+
+include:
+  - resources/*.yml
+
+variables:
+  trainee:
+    description: Two-digit trainee number
+    default: "08"
+  catalog:
+    description: Unity Catalog catalog for this environment
+  warehouse_id:
+    description: The single 2X-Small SQL warehouse on Free Edition
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
+# Private notes and evidence never leave the laptop through bundle sync
+sync:
+  exclude:
+    - CLAUDE.md
+    - project-context/**
+    - evidence/**
+    - .github/**
+
+# Development mode prefixes resource names. Schemas must keep the names the brief sets.
+experimental:
+  skip_name_prefix_for_schema: true
+
+workspace:
+  profile: meridian
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: meridian_t08_dev
+
+  prod:
+    mode: production
+    git:
+      branch: main
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: meridian_t08
+    # Prod holds the Section 5 objects, so a bundle destroy must not remove them
+    resources:
+      schemas:
+        landing: { lifecycle: { prevent_destroy: true } }
+        bronze: { lifecycle: { prevent_destroy: true } }
+        silver: { lifecycle: { prevent_destroy: true } }
+        gold: { lifecycle: { prevent_destroy: true } }
+        gov: { lifecycle: { prevent_destroy: true } }
+        ops: { lifecycle: { prevent_destroy: true } }
+      volumes:
+        raw_files: { lifecycle: { prevent_destroy: true } }
