@@ -81,8 +81,7 @@ Row-filter dimension: warehouse state, with a state-to-warehouse hierarchy.
 |---|---|
 | Extra catalog `meridian_t08_dev` | Two bundle targets in one Free Edition workspace need separate data |
 | Bundle created in Phase 0, not Phase 5 | Every object is deployed as code from the start |
-
-**Open:** all warehouses are in one state, so a state-only row filter would not hide any rows. The approach is being agreed with the trainer.
+| Demo warehouse states in `dev` only | All 5 source warehouses are in Tennessee, so a state filter cannot restrict anything on the real data. `prod` keeps the real states and restricts by warehouse. `dev` assigns demo states (1 and 2 = TN, 3 and 4 = GA, 5 = KY) to prove the state level works with the same security code. One setting per target controls it. Rejected: real data only (state restriction could not be shown) and demo states everywhere (prod would hold invented values) |
 
 ## Documentation used
 
