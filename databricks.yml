@@ -16,6 +16,12 @@ variables:
     description: The single 2X-Small SQL warehouse on Free Edition
     lookup:
       warehouse: Serverless Starter Warehouse
+  rows_per_batch:
+    description: Rows in one weekly inventory snapshot (items x 5 warehouses)
+    default: "5000"
+  use_demo_states:
+    description: Give warehouses demo states so the state row filter can be tested
+    default: "false"
 
 # Private notes and evidence never leave the laptop through bundle sync
 sync:
@@ -37,6 +43,7 @@ targets:
     default: true
     variables:
       catalog: meridian_t08_dev
+      use_demo_states: "true"
 
   prod:
     mode: production

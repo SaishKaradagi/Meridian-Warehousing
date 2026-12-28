@@ -1,0 +1,21 @@
+# How the landing simulator behaves
+source_schema: samples.tpcds_sf1
+quarter: 2002Q4
+
+# Extra bad rows added to each weekly file. Real rows are never altered,
+# so a correct Silver layer must return exactly the source rows.
+defects_per_batch:
+  null_key: 10
+  duplicate: 15
+  invalid_quantity: 10
+invalid_quantity_value: -5
+
+# Item price versions (SCD Type 2 drill). The same items change in both batches.
+item_initial_effective_date: "2002-01-01"
+item_price_changes:
+  - {batch: 2, items: 200, factor: 1.10}
+  - {batch: 3, items: 200, factor: 0.95}
+
+# Used only when the use_demo_states parameter is true (dev target).
+# All source warehouses are in TN, which cannot show a state row filter working.
+demo_warehouse_states: {1: TN, 2: TN, 3: GA, 4: GA, 5: KY}

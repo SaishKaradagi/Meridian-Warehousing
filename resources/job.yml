@@ -1,0 +1,27 @@
+# End-to-end job. Governance, metric view, visual data prep and quality gate join in later phases.
+resources:
+  jobs:
+    meridian_job:
+      name: meridian_t08_job
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: batch_number
+          default: next
+        - name: rows_per_batch
+          default: ${var.rows_per_batch}
+        - name: use_demo_states
+          default: ${var.use_demo_states}
+        - name: bundle_files_path
+          default: ${workspace.file_path}
+      tasks:
+        - task_key: land_batch
+          notebook_task:
+            notebook_path: ../src/landing/01_land_batch.py
+        - task_key: run_pipeline
+          depends_on:
+            - task_key: land_batch
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.meridian_pipeline.id}
+            full_refresh: false
