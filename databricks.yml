@@ -20,7 +20,7 @@ variables:
 # Private notes and evidence never leave the laptop through bundle sync
 sync:
   exclude:
-    - CLAUDE.md
+    - "*.md"
     - project-context/**
     - evidence/**
 
