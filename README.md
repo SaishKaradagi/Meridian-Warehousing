@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 4 built in `dev`, access tests in progress. Next: Phase 5, bundle and job.
+**Status:** Phase 4 complete in `dev`. Next: Phase 5, bundle and job.
 
 ## Environments
 
@@ -340,6 +340,18 @@ the same as Silver, while a reader outside `t08_pii_readers` gets an empty value
 | Schemas where consumers can read | `gold` only, 7 objects |
 | Metric view against the filtered fact | 0 differences |
 | Filter on `vdp_zero_stock_items` after the canvas replaces the table | Still there, and set again by every job run |
+
+### Access tests
+
+One query, `evidence/queries/phase_4/p4_access_check.sql`, run by the same user after each change. Snapshot 2002-12-26.
+
+| Groups and entitlement | Warehouses seen | Rows | Stock value | Cost of item 4 | Evidence |
+|---|---|---|---|---|---|
+| `t08_admins` | All 5 | 5,000 | Empty | 60.00 | `p4_access_1_admin.png` |
+| `t08_admins` and `t08_pii_readers` | All 5 | 5,000 | 12,840,295.33 | 56.87 | `p4_access_2_pii_reader.png` |
+| `t08_pii_readers`, warehouse 1 | TN 1 | 1,000 | 2,512,706.80 | Not in the picture | `p4_access_3_one_warehouse.png` |
+| `t08_pii_readers`, state GA | GA 3, GA 4 | 2,000 | 5,289,899.59 | Not in the picture | `p4_access_4_state.png` |
+| `t08_pii_readers`, a state with no warehouse | None | 0 | Empty | Not in the picture | `p4_access_5_no_entitlement.png` |
 
 **Stretch goal:** one policy on schema `gov` masks every column tagged `purchase_cost`. It is shown on a separate table, because two different masks on one column block the query.
 
