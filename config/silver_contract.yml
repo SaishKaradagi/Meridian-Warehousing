@@ -1,0 +1,71 @@
+# Silver contract: business names, types and keys. Columns not listed stay in Bronze.
+facts:
+  - name: inventory_snapshots
+    source: inventory
+    comment: Stock count, one row per snapshot date, warehouse and item
+    key: [date_key, warehouse_key, item_key]
+    date_name: snapshot_date
+    columns:
+      - {source: inv_date_sk, name: date_key, type: int}
+      - {source: inv_warehouse_sk, name: warehouse_key, type: int}
+      - {source: inv_item_sk, name: item_key, type: int}
+      - {source: inv_quantity_on_hand, name: quantity_on_hand, type: int}
+
+  - name: sales_lines
+    source: catalog_sales
+    comment: Catalog demand, one row per order and item
+    key: [order_number, item_key]
+    date_name: sold_date
+    columns:
+      - {source: cs_sold_date_sk, name: date_key, type: int}
+      - {source: cs_order_number, name: order_number, type: bigint}
+      - {source: cs_item_sk, name: item_key, type: int}
+      - {source: cs_warehouse_sk, name: warehouse_key, type: int}
+      - {source: cs_quantity, name: quantity_sold, type: int}
+
+dimensions:
+  - name: warehouses
+    source: warehouse
+    comment: Warehouse master, one row per warehouse
+    key: [warehouse_key]
+    columns:
+      - {source: w_warehouse_sk, name: warehouse_key, type: int}
+      - {source: w_warehouse_id, name: warehouse_id, type: string}
+      - {source: w_warehouse_name, name: warehouse_name, type: string}
+      - {source: w_warehouse_sq_ft, name: floor_area_sq_ft, type: int}
+      - {source: w_city, name: city, type: string}
+      - {source: w_county, name: county, type: string}
+      - {source: w_state, name: state, type: string}
+      - {source: w_country, name: country, type: string}
+
+  - name: calendar
+    source: date_dim
+    comment: Calendar, one row per day
+    key: [date_key]
+    columns:
+      - {source: d_date_sk, name: date_key, type: int}
+      - {source: d_date, name: calendar_date, type: date}
+      - {source: d_year, name: year_number, type: int}
+      - {source: d_qoy, name: quarter_number, type: int}
+      - {source: d_quarter_name, name: quarter_name, type: string}
+      - {source: d_moy, name: month_number, type: int}
+      - {source: d_day_name, name: day_name, type: string}
+
+# History table (SCD Type 2). A new version starts on the effective date, not the load date.
+history:
+  name: items
+  source: item
+  comment: Item master with price history, one row per item and version (SCD Type 2)
+  key: [item_key]
+  sequence_by: effective_date
+  columns:
+    - {source: i_item_sk, name: item_key, type: int}
+    - {source: i_item_id, name: item_id, type: string}
+    - {source: i_product_name, name: product_name, type: string}
+    - {source: i_item_desc, name: item_description, type: string}
+    - {source: i_brand, name: brand, type: string}
+    - {source: i_class, name: item_class, type: string}
+    - {source: i_category, name: category, type: string}
+    - {source: i_current_price, name: current_price, type: "decimal(7,2)"}
+    - {source: i_wholesale_cost, name: wholesale_cost, type: "decimal(7,2)"}
+    - {source: effective_date, name: effective_date, type: date}

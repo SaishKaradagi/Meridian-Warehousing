@@ -1,0 +1,28 @@
+# Silver quality rules.
+#   drop: the row cannot be used. It leaves Silver and goes to ops.quarantine with the rule name
+#   warn: the row is usable. It stays and the failure is counted
+#   fail: ingestion itself is broken. The update stops
+# The unique key rule is added to every fact from its key in silver_contract.yml.
+inventory_snapshots:
+  - {name: readable_types, action: drop, check: "_unreadable_columns = ''", reason: Text that does not fit the column type cannot be trusted}
+  - {name: item_key_present, action: drop, check: "item_key IS NOT NULL", reason: Stock without an item cannot be valued}
+  - {name: warehouse_key_present, action: drop, check: "warehouse_key IS NOT NULL", reason: The row filter needs a warehouse}
+  - {name: known_snapshot_date, action: drop, check: "snapshot_date IS NOT NULL", reason: Closing stock needs a date from the calendar}
+  - {name: quantity_not_negative, action: drop, check: "coalesce(quantity_on_hand, 0) >= 0", reason: Physical stock cannot be below zero}
+  - {name: quantity_counted, action: warn, check: "quantity_on_hand IS NOT NULL", reason: An empty quantity means not counted. It is not zero stock}
+  - {name: lineage_present, action: fail, check: "_source_file IS NOT NULL AND _batch_number IS NOT NULL", reason: A row without its file breaks traceability}
+
+sales_lines:
+  - {name: readable_types, action: drop, check: "_unreadable_columns = ''", reason: Text that does not fit the column type cannot be trusted}
+  - {name: item_key_present, action: drop, check: "item_key IS NOT NULL", reason: Demand without an item cannot be matched to stock}
+  - {name: warehouse_key_present, action: drop, check: "warehouse_key IS NOT NULL", reason: Weeks of cover is per warehouse and the row filter needs one}
+  - {name: known_sold_date, action: drop, check: "sold_date IS NOT NULL", reason: Weekly demand needs a date from the calendar}
+  - {name: quantity_not_negative, action: drop, check: "coalesce(quantity_sold, 0) >= 0", reason: Returns are not part of this source}
+  - {name: quantity_recorded, action: warn, check: "quantity_sold IS NOT NULL", reason: The order exists but its size is unknown}
+  - {name: lineage_present, action: fail, check: "_source_file IS NOT NULL AND _batch_number IS NOT NULL", reason: A row without its file breaks traceability}
+
+items:
+  - {name: item_key_present, action: fail, check: "item_key IS NOT NULL", reason: An item master without keys is unusable}
+  - {name: effective_date_present, action: fail, check: "effective_date IS NOT NULL", reason: History cannot be ordered without it}
+  - {name: price_present, action: warn, check: "current_price IS NOT NULL", reason: The source has a few items without a price}
+  - {name: wholesale_cost_present, action: warn, check: "wholesale_cost IS NOT NULL", reason: Stock value is unknown for these items}

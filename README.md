@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 1 complete in `dev`. Next: Phase 2, Silver and visual data prep.
+**Status:** Silver complete in `dev`. Next: the visual data prep, which completes Phase 2.
 
 ## Environments
 
@@ -24,10 +24,13 @@ databricks bundle deploy -t dev
 
 | Topic | Code | Result in Databricks |
 |---|---|---|
-| Medallion Architecture | `resources/schemas.yml`, `src/pipeline/` with one folder per layer | Schemas `landing`, `bronze`, `silver`, `gold` (Silver and Gold are filled in Phases 2 and 3) |
+| Medallion Architecture | `resources/schemas.yml`, `src/pipeline/` with one folder per layer | Schemas `landing`, `bronze`, `silver`, `gold` (Gold is filled in Phase 3) |
 | Landing zone (managed volume) | `resources/volumes.yml`, `src/landing/` | `landing.raw_files` |
 | Auto Loader | `src/pipeline/bronze/bronze_tables.py`, the `cloudFiles` reader | `bronze.*` streaming tables |
 | Lineage columns | `src/pipeline/bronze/bronze_tables.py` | `_source_file`, `_ingested_at`, `_batch_number` |
+| Expectations | `config/quality_rules.yml`, applied in `src/pipeline/silver/` | `meridian_t08_pipeline`, expectations of each Silver table |
+| Quarantine | `src/pipeline/ops/quarantine.py` | `ops.quarantine` |
+| SCD Type 2 (AUTO CDC) | `src/pipeline/silver/item_history.py` | `silver.items` |
 | Declarative pipeline | `resources/pipeline.yml` | Jobs & Pipelines, `meridian_t08_pipeline` |
 | Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
@@ -111,6 +114,63 @@ databricks bundle run meridian_job -t dev --params batch_number=4    # land a ch
 
 **Result over three batches in `dev`:** Bronze equals the landing log for every entity and batch. Each update added one inventory file and 5,035 rows (5,000 real, 35 bad). All 15,000 real rows match the source quantity. Checks are in `tests/phase_1_bronze_checks.sql`.
 
+## Silver
+
+| Part | Where | What it does |
+|---|---|---|
+| Contract | `config/silver_contract.yml` | Business names, types and keys |
+| Quality rules | `config/quality_rules.yml` | Each rule with its check, action and reason |
+| Shared logic | `src/common/contract.py` | Casts, finds duplicates and lists the rules each row breaks |
+| Facts | `src/pipeline/silver/fact_tables.py` | Keeps the usable rows, one per key |
+| Dimensions | `src/pipeline/silver/dimension_tables.py` | Latest row per key |
+| Item history | `src/pipeline/silver/item_history.py` | SCD Type 2 with AUTO CDC |
+| Quarantine | `src/pipeline/ops/quarantine.py` | Every rejected fact row, with the rules it broke |
+
+### Silver contract
+
+| Table | Grain | Key | Main columns |
+|---|---|---|---|
+| `inventory_snapshots` | Snapshot date, warehouse, item | `date_key`, `warehouse_key`, `item_key` | `snapshot_date`, `quantity_on_hand` |
+| `sales_lines` | Order and item | `order_number`, `item_key` | `sold_date`, `warehouse_key`, `quantity_sold` |
+| `items` | Item and version | `item_key`, `__START_AT` | `current_price`, `wholesale_cost`, `__END_AT` |
+| `warehouses` | Warehouse | `warehouse_key` | `warehouse_name`, `state` |
+| `calendar` | Day | `date_key` | `calendar_date`, `month_number`, `quarter_name` |
+
+### Quality rules on the facts
+
+| Rule | Action | Reason |
+|---|---|---|
+| Types are readable | Drop | Text that does not fit its type cannot be trusted |
+| Item key and warehouse key present | Drop | The row cannot be valued, matched to demand or secured |
+| Date found in the calendar | Drop | Closing stock and weekly demand need a date |
+| Quantity not negative | Drop | Physical stock cannot be below zero |
+| Key is unique | Drop | A repeated row would count stock twice |
+| Quantity present | Warn | An empty quantity means not counted, which is not zero |
+| Lineage present | Fail | Without the source file, ingestion itself is broken |
+
+"Drop" removes the row from Silver and keeps it in `ops.quarantine`.
+
+| Decision | Options considered | Reason for the choice |
+|---|---|---|
+| Silver and quarantine read one checked view | Separate queries; `dropDuplicates` | Both use the same test results, so every Bronze row is in exactly one of them |
+| Validity is tested before duplicates are ranked | Rank first | A bad copy could otherwise outrank the good row with the same key |
+| Facts are materialized views | Streaming tables | Finding duplicates needs all rows of a key, across batches |
+| SCD2 is ordered by the effective date | Load time | A fact must meet the price that was valid on its own date |
+| Rules live in config | Rules in each table's code | They can be reviewed in one place, and quarantine cannot drift from Silver |
+
+**Result over three batches in `dev`:**
+
+| Fact | Bronze | Silver | Quarantine | Difference |
+|---|---|---|---|---|
+| `inventory_snapshots` | 15,105 | 15,000 | 105 | 0 |
+| `sales_lines` | 2,602 | 2,493 | 109 | 0 |
+
+- Both facts match the source in rows and quantity. The four extra sales rejections are source rows without a warehouse.
+- No duplicate keys in any Silver table, and every inventory row meets exactly one item version.
+- 199 items have three price versions. The simulator changes 200, but one of them has no price in the source.
+
+Checks are in `tests/phase_2_silver_checks.sql`.
+
 ### Quota engineering
 
 | Lever | Effect |
@@ -144,5 +204,10 @@ databricks bundle run meridian_job -t dev --params batch_number=4    # land a ch
 - [Pipeline properties](https://docs.databricks.com/aws/en/ldp/properties)
 - [Creating tables in a loop](https://docs.databricks.com/aws/en/ldp/developer/python-dev)
 - [Auto Loader and CSV options](https://docs.databricks.com/aws/en/spark/api-options)
+- [Expectations](https://docs.databricks.com/aws/en/ldp/expectations)
+- [AUTO CDC and SCD Type 2](https://docs.databricks.com/aws/en/ldp/cdc)
+- [Pipeline event log](https://docs.databricks.com/aws/en/ldp/monitor-event-logs)
+- [Lakeflow Designer](https://docs.databricks.com/aws/en/designer/)
+- [Lakeflow Designer parameters](https://docs.databricks.com/aws/en/designer/parameters)
 - [Table history and time travel](https://docs.databricks.com/aws/en/delta/history)
 - [is_account_group_member](https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member)
