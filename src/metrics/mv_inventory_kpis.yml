@@ -1,0 +1,110 @@
+version: 1.1
+comment: Inventory KPIs. Stock measures are closing balances, they add up across warehouses and items but take the last snapshot across time.
+source: ${catalog}.gold.fct_inventory_snapshot
+
+joins:
+  - name: warehouse
+    source: ${catalog}.gold.dim_warehouse
+    'on': source.warehouse_key = warehouse.warehouse_key
+  - name: item
+    source: ${catalog}.gold.dim_item
+    'on': source.item_version_key = item.item_version_key
+  # Same grain as the stock fact, so each stock row meets at most one demand row
+  - name: demand
+    source: ${catalog}.gold.fct_weekly_demand
+    'on': source.snapshot_date = demand.snapshot_date AND source.warehouse_key = demand.warehouse_key AND source.item_key = demand.item_key
+
+fields:
+  - name: snapshot_date
+    expr: source.snapshot_date
+    display_name: Snapshot date
+    comment: Day the stock was counted, once a week
+    synonyms: [week, stock date, count date]
+  - name: snapshot_month
+    expr: DATE_TRUNC('MONTH', snapshot_date)
+    display_name: Snapshot month
+    comment: First day of the month. Stock measures show the last snapshot of the month
+    synonyms: [month]
+  - name: warehouse_state
+    expr: source.warehouse_state
+    display_name: Warehouse state
+    comment: State of the warehouse
+    synonyms: [state, region]
+  - name: warehouse_name
+    expr: warehouse.warehouse_name
+    display_name: Warehouse
+    comment: Warehouse name
+    synonyms: [site, depot]
+  - name: category
+    expr: item.category
+    display_name: Category
+    comment: Product category
+    synonyms: [product category]
+  - name: item_class
+    expr: item.item_class
+    display_name: Item class
+    comment: Product class within the category
+    synonyms: [product class]
+  - name: brand
+    expr: item.brand
+    display_name: Brand
+    comment: Product brand
+  - name: product_name
+    expr: item.product_name
+    display_name: Product
+    comment: Product name
+    synonyms: [item, item name]
+
+measures:
+  - name: units_on_hand
+    expr: SUM(source.units_on_hand)
+    window:
+      - order: snapshot_date
+        range: current
+        semiadditive: last
+    display_name: Units on hand
+    comment: Closing stock in units, taken at the last snapshot of the period
+    synonyms: [stock, inventory, closing stock, units in stock]
+    format: {type: number, decimal_places: {type: exact, places: 0}}
+  - name: stock_value
+    expr: SUM(source.stock_value)
+    window:
+      - order: snapshot_date
+        range: current
+        semiadditive: last
+    display_name: Stock value
+    comment: Closing units x the wholesale cost valid on the snapshot date
+    synonyms: [inventory value, value of stock]
+    format: {type: currency, currency_code: USD, decimal_places: {type: exact, places: 0}}
+  - name: stock_out_rate
+    expr: COUNT_IF(source.is_stock_out) / NULLIF(COUNT(source.is_stock_out), 0)
+    window:
+      - order: snapshot_date
+        range: current
+        semiadditive: last
+    display_name: Stock-out rate
+    comment: Item-warehouse pairs with zero units, divided by pairs that were counted, at the closing snapshot
+    synonyms: [out of stock rate, zero stock rate]
+    format: {type: percentage, decimal_places: {type: exact, places: 2}}
+  - name: average_weekly_demand
+    expr: COALESCE(SUM(demand.demand_units), 0) / COUNT(DISTINCT source.snapshot_date)
+    display_name: Average weekly demand
+    comment: Units sold in the period divided by the number of weeks in the period
+    synonyms: [weekly sales, demand per week]
+    format: {type: number, decimal_places: {type: exact, places: 0}}
+  - name: weeks_of_cover
+    expr: MEASURE(units_on_hand) / NULLIF(MEASURE(average_weekly_demand), 0)
+    display_name: Weeks of cover
+    comment: How many weeks the closing stock lasts at the average weekly demand of the period
+    synonyms: [stock cover, cover, weeks of supply]
+    format: {type: number, decimal_places: {type: exact, places: 1}}
+  - name: slow_mover_share
+    expr: COUNT_IF(source.is_slow_mover) / NULLIF(COUNT(source.is_slow_mover), 0)
+    window:
+      - order: snapshot_date
+        range: current
+        semiadditive: last
+    display_name: Slow-mover share
+    comment: Stocked item-warehouse pairs holding more than ${cover_weeks} weeks of cover, divided by all stocked pairs, at the closing snapshot
+    synonyms: [slow moving stock, slow movers]
+    format: {type: percentage, decimal_places: {type: exact, places: 1}}

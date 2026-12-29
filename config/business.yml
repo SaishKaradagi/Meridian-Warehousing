@@ -1,0 +1,5 @@
+# Business definitions that are a choice, not a fact in the data
+slow_mover:
+  cover_weeks: 52             # Slow when stock would last longer than this at the recent rate of demand
+  demand_window_weeks: 13     # Recent demand: average of up to this many weeks, the snapshot week included
+  minimum_weeks: 4            # With less demand history than this the answer is unknown, not slow

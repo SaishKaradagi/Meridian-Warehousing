@@ -1,0 +1,74 @@
+# Gold contract: grain, keys, types and comments of the star schema
+dim_warehouse:
+  comment: "Warehouse dimension. Grain: one row per warehouse"
+  key: [warehouse_key]
+  columns:
+    - {name: warehouse_key, type: int, comment: Warehouse identifier}
+    - {name: warehouse_id, type: string, comment: Business code of the warehouse}
+    - {name: warehouse_name, type: string, comment: Warehouse name}
+    - {name: floor_area_sq_ft, type: int, comment: Floor area in square feet}
+    - {name: city, type: string, comment: City}
+    - {name: county, type: string, comment: County}
+    - {name: state, type: string, comment: "State code. Row-filter dimension, a state contains one or more warehouses"}
+    - {name: country, type: string, comment: Country}
+
+dim_date:
+  comment: "Date dimension. Grain: one row per calendar day"
+  key: [calendar_date]
+  columns:
+    - {name: calendar_date, type: date, comment: Calendar day}
+    - {name: day_name, type: string, comment: Day of the week}
+    - {name: month_start, type: date, comment: First day of the month}
+    - {name: month_number, type: int, comment: "Month, 1 to 12"}
+    - {name: quarter_name, type: string, comment: "Quarter, for example 2002Q4"}
+    - {name: year_number, type: int, comment: Calendar year}
+
+dim_item:
+  comment: "Item dimension with price history (SCD Type 2). Grain: one row per item and version"
+  key: [item_version_key]
+  columns:
+    - {name: item_version_key, type: string, comment: Identifies one version of one item. Facts join on this key}
+    - {name: item_key, type: int, comment: Item identifier. It repeats once per version}
+    - {name: item_id, type: string, comment: Business code of the item}
+    - {name: product_name, type: string, comment: Product name}
+    - {name: brand, type: string, comment: Brand}
+    - {name: item_class, type: string, comment: Product class within the category}
+    - {name: category, type: string, comment: Product category}
+    - {name: current_price, type: "decimal(7,2)", comment: Selling price during this version}
+    - {name: wholesale_cost, type: "decimal(7,2)", comment: Purchase cost per unit. Sensitive}
+    - {name: valid_from, type: date, comment: First day of this version}
+    - {name: valid_to, type: date, comment: Day the next version starts. Empty for the current version}
+    - {name: is_current, type: boolean, comment: True for the version valid today}
+
+fct_weekly_demand:
+  comment: "Demand fact. Grain: one row per snapshot week, warehouse and item with at least one sale"
+  key: [snapshot_date, warehouse_key, item_key]
+  references: &dimensions
+    - {columns: [snapshot_date], table: dim_date}
+    - {columns: [warehouse_key], table: dim_warehouse}
+    - {columns: [item_version_key], table: dim_item}
+  columns:
+    - {name: snapshot_date, type: date, comment: Last day of the seven-day sales week. It equals the stock snapshot date}
+    - {name: warehouse_key, type: int, comment: Warehouse that shipped the order}
+    - {name: item_key, type: int, comment: Item sold}
+    - {name: item_version_key, type: string, comment: Item version valid on the snapshot date}
+    - {name: warehouse_state, type: string, comment: State of the warehouse. Row-filter column}
+    - {name: demand_units, type: bigint, comment: Units sold in the week. Additive}
+    - {name: order_lines, type: bigint, comment: Order lines in the week. Additive}
+
+fct_inventory_snapshot:
+  comment: "Stock fact, semi-additive. Grain: one row per weekly snapshot, warehouse and item. Add stock across warehouses and items, never across dates"
+  key: [snapshot_date, warehouse_key, item_key]
+  references: *dimensions
+  columns:
+    - {name: snapshot_date, type: date, comment: Day the stock was counted}
+    - {name: warehouse_key, type: int, comment: Warehouse holding the stock}
+    - {name: item_key, type: int, comment: Item in stock}
+    - {name: item_version_key, type: string, comment: Item version valid on the snapshot date}
+    - {name: warehouse_state, type: string, comment: State of the warehouse. Row-filter column}
+    - {name: units_on_hand, type: int, comment: Units counted. Semi-additive. Empty means not counted}
+    - {name: stock_value, type: "decimal(18,2)", comment: Units x wholesale cost valid on the snapshot date. Semi-additive. Sensitive}
+    - {name: is_month_close, type: boolean, comment: True for the last snapshot of the month. Filter on it for a monthly closing balance}
+    - {name: is_stock_out, type: boolean, comment: True when zero units were counted. Empty when not counted}
+    - {name: recent_weekly_demand, type: "decimal(18,4)", comment: Average weekly units sold over the recent demand window}
+    - {name: is_slow_mover, type: boolean, comment: "True when stock exceeds the slow-mover limit. Empty without stock, a count or enough demand history"}
