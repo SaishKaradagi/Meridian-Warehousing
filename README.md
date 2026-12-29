@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 7 built in `dev`, evidence in progress. Next: Phase 8, Genie Agent.
+**Status:** Phase 7 complete. Next: Phase 8, Genie Agent.
 
 ## Environments
 
@@ -491,6 +491,12 @@ Dashboard `Meridian Warehousing Operations`, two pages. One parameter on each pa
 | What consumes compute? | DBU used, DBU per day, consumers | `system.billing.usage`, `list_prices` |
 | Which queries are slow? | Slowest queries | `system.query.history` |
 | Where does Gold data come from? | Lineage table | `system.access.table_lineage` |
+
+**Result in `dev`:** 26 attempts, 3 failed. The failure of 12-29 09:36 (UTC) is the deliberate one from Phase 5. Rejected rows are stable: about 0.7% for stock, 3 to 5% for demand. Demand batches are smaller and receive a similar number of bad rows.
+
+**Alert test:** a quality gate run was made to fail in `dev`. The alert stayed OK until the system table showed the failure, about 8 minutes later, then changed to Triggered and notified the owner.
+
+Evidence: `p7_run_health.png`, `p7_gate_results.png`, `p7_data_quality.png`, `p7_cost_usage.png`, `p7_cost_usage_tables.png`, `p7_alert.png`.
 
 **System tables that could not be used:** none. Every table above is readable on this Free Edition workspace. The project tables in `ops` cover data quality, which system tables do not measure for this gate.
 
