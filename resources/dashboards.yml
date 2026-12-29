@@ -1,0 +1,12 @@
+# AI/BI dashboards. The .lvdash.json files name no catalog: dataset_catalog sets it for each target
+resources:
+  dashboards:
+    kpi_dashboard:
+      display_name: Meridian Warehousing
+      file_path: ../src/dashboards/meridian_warehousing.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: gold
+      # Every viewer queries with their own permissions, so row filters and masks apply to them.
+      # true would show everyone the data of the person who deployed
+      embed_credentials: false
