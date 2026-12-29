@@ -1,7 +1,8 @@
-# Gold contract: grain, keys, types and comments of the star schema
+# Gold contract: grain, keys, types, comments, row filters and masks of the star schema
 dim_warehouse:
   comment: "Warehouse dimension. Grain: one row per warehouse"
   key: [warehouse_key]
+  row_filter: {function: can_see_warehouse, columns: [state, warehouse_key]}
   columns:
     - {name: warehouse_key, type: int, comment: Warehouse identifier}
     - {name: warehouse_id, type: string, comment: Business code of the warehouse}
@@ -35,7 +36,7 @@ dim_item:
     - {name: item_class, type: string, comment: Product class within the category}
     - {name: category, type: string, comment: Product category}
     - {name: current_price, type: "decimal(7,2)", comment: Selling price during this version}
-    - {name: wholesale_cost, type: "decimal(7,2)", comment: Purchase cost per unit. Sensitive}
+    - {name: wholesale_cost, type: "decimal(7,2)", comment: Purchase cost per unit. Sensitive, mask: mask_unit_cost}
     - {name: valid_from, type: date, comment: First day of this version}
     - {name: valid_to, type: date, comment: Day the next version starts. Empty for the current version}
     - {name: is_current, type: boolean, comment: True for the version valid today}
@@ -43,6 +44,7 @@ dim_item:
 fct_weekly_demand:
   comment: "Demand fact. Grain: one row per snapshot week, warehouse and item with at least one sale"
   key: [snapshot_date, warehouse_key, item_key]
+  row_filter: {function: can_see_warehouse, columns: [warehouse_state, warehouse_key]}
   references: &dimensions
     - {columns: [snapshot_date], table: dim_date}
     - {columns: [warehouse_key], table: dim_warehouse}
@@ -59,6 +61,7 @@ fct_weekly_demand:
 fct_inventory_snapshot:
   comment: "Stock fact, semi-additive. Grain: one row per weekly snapshot, warehouse and item. Add stock across warehouses and items, never across dates"
   key: [snapshot_date, warehouse_key, item_key]
+  row_filter: {function: can_see_warehouse, columns: [warehouse_state, warehouse_key]}
   references: *dimensions
   columns:
     - {name: snapshot_date, type: date, comment: Day the stock was counted}
@@ -67,7 +70,7 @@ fct_inventory_snapshot:
     - {name: item_version_key, type: string, comment: Item version valid on the snapshot date}
     - {name: warehouse_state, type: string, comment: State of the warehouse. Row-filter column}
     - {name: units_on_hand, type: int, comment: Units counted. Semi-additive. Empty means not counted}
-    - {name: stock_value, type: "decimal(18,2)", comment: Units x wholesale cost valid on the snapshot date. Semi-additive. Sensitive}
+    - {name: stock_value, type: "decimal(18,2)", comment: Units x wholesale cost valid on the snapshot date. Semi-additive. Sensitive, mask: mask_stock_value}
     - {name: is_month_close, type: boolean, comment: True for the last snapshot of the month. Filter on it for a monthly closing balance}
     - {name: is_stock_out, type: boolean, comment: True when zero units were counted. Empty when not counted}
     - {name: recent_weekly_demand, type: "decimal(18,4)", comment: Average weekly units sold over the recent demand window}

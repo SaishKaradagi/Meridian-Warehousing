@@ -2,13 +2,17 @@
 from pyspark.sql import functions as F
 
 
+def column_definition(catalog, column, key):
+    """One column of the schema text: name, type, NOT NULL for keys, comment and mask."""
+    not_null = " NOT NULL" if column["name"] in key else ""
+    mask = f" MASK {catalog}.gov.{column['mask']}" if "mask" in column else ""
+    return f"{column['name']} {column['type']}{not_null} COMMENT '{column['comment']}'{mask}"
+
+
 def table_options(catalog, name, contract):
-    """Name, comment, typed and commented columns, and keys for one Gold table."""
+    """Name, comment, columns, keys, masks and row filter for one Gold table."""
     table = contract[name]
-    columns = [
-        f"{c['name']} {c['type']}{' NOT NULL' if c['name'] in table['key'] else ''} COMMENT '{c['comment']}'"
-        for c in table["columns"]
-    ]
+    columns = [column_definition(catalog, c, table["key"]) for c in table["columns"]]
     keys = [f"CONSTRAINT {name}_pk PRIMARY KEY ({', '.join(table['key'])})"]
     for reference in table.get("references", []):
         target = reference["table"]
@@ -16,12 +20,16 @@ def table_options(catalog, name, contract):
             f"CONSTRAINT {name}_{target}_fk FOREIGN KEY ({', '.join(reference['columns'])})"
             f" REFERENCES {catalog}.gold.{target}"
         )
-    return {
+    options = {
         "name": f"{catalog}.gold.{name}",
         "comment": table["comment"],
         "schema": ", ".join(columns + keys),
         "table_properties": {"quality": "gold"},
     }
+    if "row_filter" in table:
+        row_filter = table["row_filter"]
+        options["row_filter"] = f"ROW FILTER {catalog}.gov.{row_filter['function']} ON ({', '.join(row_filter['columns'])})"
+    return options
 
 
 def select_columns(rows, name, contract):

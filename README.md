@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 3 complete in `dev`. Next: Phase 4, governance.
+**Status:** Phase 4 built in `dev`, access tests in progress. Next: Phase 5, bundle and job.
 
 ## Environments
 
@@ -34,6 +34,11 @@ databricks bundle deploy -t dev
 | Star schema | `src/pipeline/gold/`, `config/gold_contract.yml` | `gold.dim_*`, `gold.fct_*` |
 | Point-in-time join | `join_item_version` in `src/common/star_schema.py` | `item_version_key` in both facts |
 | Metric view, closing balance | `src/metrics/mv_inventory_kpis.yml` | `gold.mv_inventory_kpis` |
+| Governed tags | `config/governance.yml`, `src/governance/tags.py` | Catalog Explorer, Govern, Governed Tags: `t08_*` |
+| Entitlements, filter and mask functions | `src/governance/01_security_setup.py` | `gov.entitlements`, `gov.can_see_warehouse`, `gov.mask_*` |
+| Filter and masks on Gold | `config/gold_contract.yml`, applied by `src/common/star_schema.py` | `gold.dim_*` and `gold.fct_*` |
+| Grants and audit | `src/governance/02_protect_and_audit.py` | `gov.sensitive_column_audit` |
+| Tag-driven policy (stretch) | `src/governance/03_tag_driven_policy.py` | Policy `mask_purchase_cost` on schema `gov` |
 | Visual data prep | `src/designer/vdp_zero_stock_items.designer.ipynb` | `gold.vdp_zero_stock_items`, job task `visual_data_prep` |
 | Declarative pipeline | `resources/pipeline.yml` | Jobs & Pipelines, `meridian_t08_pipeline` |
 | Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
@@ -273,6 +278,71 @@ Checks are in `tests/phase_3_gold_checks.sql`.
 | Five demand columns | `catalog_sales` has 34 |
 | Incremental, triggered updates | Only new files are read, and compute stops afterwards |
 
+## Governance
+
+### Security model
+
+| Reader | Rows in Gold | `wholesale_cost` | `stock_value` |
+|---|---|---|---|
+| In `t08_admins` | All | Rounded to the nearest 10 | Empty |
+| In `t08_admins` and `t08_pii_readers` | All | Real | Real |
+| In `t08_pii_readers` only | Entitled state or warehouse | Real | Real |
+| In neither group, with an entitlement | Entitled state or warehouse | Rounded to the nearest 10 | Empty |
+| No group and no entitlement | None from the facts, `dim_warehouse` or `vdp_zero_stock_items` | Rounded to the nearest 10 | Empty |
+
+Rows and columns are separate rights: an admin does not see costs automatically.
+`dim_item` and `dim_date` have no row filter, because they hold nothing about a warehouse.
+Entitlements are rows in `gov.entitlements`. A `state` entitlement includes all warehouses in that state; a `warehouse` entitlement gives one.
+
+```mermaid
+flowchart LR
+  S[Silver, no filter or mask] -->|refresh as pipeline owner| G[Gold tables]
+  G --> F{can_see_warehouse}
+  E[gov.entitlements] --> F
+  F --> M{mask functions}
+  M --> Q[Query, metric view, dashboard, Genie, Power BI]
+```
+
+### Governed tags
+
+| Tag | Allowed values | Applied to |
+|---|---|---|
+| `t08_layer` | landing, bronze, silver, gold, security, operations | Every schema |
+| `t08_sensitivity` | public, internal, confidential | Every schema and every sensitive column |
+| `t08_data_class` | purchase_cost, stock_valuation, personal_identifier | Every sensitive column |
+
+The source holds no personal data. The only personal column is the login name in `gov.entitlements`.
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| Filter and masks inside the pipeline table definition | `ALTER TABLE` afterwards | Databricks requires controls on pipeline tables to be set in their definition. On an ordinary table such as `vdp_zero_stock_items`, `ALTER TABLE` is correct |
+| Two different masks | One rule for both | A rounded cost still allows rough comparison. A rounded stock value could be divided by units to get close to the cost, so it is removed |
+| `SELECT` granted on each Gold object | `SELECT` on the schema | The schema also holds the pipeline's hidden storage tables, which have no mask |
+| Grant to `account users` | A third consumer group | The brief defines two groups. The grant only opens the door: without an entitlement the filter returns no warehouse rows. A company would name a consumer group here, one line in `config/governance.yml` |
+| Bronze and Silver unmasked, with no consumer grant | Masks in every layer | The pipeline runs as its owner. A mask on Silver could be written permanently into Gold |
+| The audit stops the job | A report to read by hand | An unprotected column cannot go unnoticed |
+
+### Is a table built from a filtered table silently filtered?
+
+It can be. A refresh evaluates filters and masks as the **pipeline owner**; a query evaluates them as the **person asking**.
+A test copy made from masked Gold kept all 65,000 rows and lost every stock value, permanently.
+So each Gold table is built from Silver only, which has no filter or mask. Proof: Gold stores 65,000 rows worth 166,777,432.40 across the 13 snapshots,
+the same as Silver, while a reader outside `t08_pii_readers` gets an empty value.
+
+### Results
+
+| Check | Result |
+|---|---|
+| Columns tagged confidential in Gold without a mask | 0 |
+| Confidential columns readable by others without a mask, all layers | 0 |
+| Schemas where consumers can read | `gold` only, 7 objects |
+| Metric view against the filtered fact | 0 differences |
+| Filter on `vdp_zero_stock_items` after the canvas replaces the table | Still there, and set again by every job run |
+
+**Stretch goal:** one policy on schema `gov` masks every column tagged `purchase_cost`. It is shown on a separate table, because two different masks on one column block the query.
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -299,6 +369,11 @@ Checks are in `tests/phase_3_gold_checks.sql`.
 - [Auto Loader and CSV options](https://docs.databricks.com/aws/en/spark/api-options)
 - [Expectations](https://docs.databricks.com/aws/en/ldp/expectations)
 - [AUTO CDC and SCD Type 2](https://docs.databricks.com/aws/en/ldp/cdc)
+- [Unity Catalog with pipelines, refresh identity](https://docs.databricks.com/aws/en/ldp/unity-catalog)
+- [Row filters and column masks](https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/)
+- [Create governed tags](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-governed-tag)
+- [SET TAG](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-set-tag)
+- [ABAC policies](https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies)
 - [Pipeline event log](https://docs.databricks.com/aws/en/ldp/monitor-event-logs)
 - [Lakeflow Designer](https://docs.databricks.com/aws/en/designer/)
 - [Lakeflow Designer parameters](https://docs.databricks.com/aws/en/designer/parameters)

@@ -1,0 +1,56 @@
+# Who may see what, and how the data is classified. No names or emails here: entitlements live in gov.entitlements
+
+groups:
+  all_rows: t08_admins              # Sees every row
+  sensitive_columns: t08_pii_readers   # Sees cost and stock value unmasked
+
+# Everyone who may query Gold. The row filter still returns nothing without an entitlement
+consumers:
+  - account users
+consumer_objects:
+  - dim_warehouse
+  - dim_date
+  - dim_item
+  - fct_weekly_demand
+  - fct_inventory_snapshot
+  - mv_inventory_kpis
+  - vdp_zero_stock_items
+
+# First entitlement, for whoever creates the table. One warehouse restricts both targets: all real warehouses are in TN.
+# Later changes are rows in gov.entitlements
+starter_entitlement: {access_level: warehouse, access_value: "1"}
+
+masking:
+  cost_band: 10                     # Readers without access see the cost rounded to the nearest 10
+
+# Governed tags belong to the account, so dev and prod share them
+tags:
+  t08_sensitivity:
+    description: How damaging a leak would be
+    values: [public, internal, confidential]
+  t08_data_class:
+    description: Kind of sensitive data in a column
+    values: [purchase_cost, stock_valuation, personal_identifier]
+  t08_layer:
+    description: Medallion layer or supporting area
+    values: [landing, bronze, silver, gold, security, operations]
+
+schema_tags:
+  landing: {t08_layer: landing, t08_sensitivity: confidential}
+  bronze: {t08_layer: bronze, t08_sensitivity: confidential}
+  silver: {t08_layer: silver, t08_sensitivity: confidential}
+  gold: {t08_layer: gold, t08_sensitivity: internal}
+  gov: {t08_layer: security, t08_sensitivity: confidential}
+  ops: {t08_layer: operations, t08_sensitivity: internal}
+
+# Every sensitive column in every layer. The audit fails when one of them is readable without a mask
+sensitive_columns:
+  bronze.item.i_wholesale_cost: purchase_cost
+  silver.items.wholesale_cost: purchase_cost
+  gold.dim_item.wholesale_cost: purchase_cost
+  gold.fct_inventory_snapshot.stock_value: stock_valuation
+  gov.entitlements.user_name: personal_identifier
+
+# Ordinary tables outside the pipeline. Pipeline tables declare their filter in gold_contract.yml
+row_filtered_tables:
+  gold.vdp_zero_stock_items: [state, warehouse_key]
