@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 2 complete in `dev`. Next: Phase 3, Gold and metric view.
+**Status:** Phase 3 complete in `dev`. Next: Phase 4, governance.
 
 ## Environments
 
@@ -24,13 +24,16 @@ databricks bundle deploy -t dev
 
 | Topic | Code | Result in Databricks |
 |---|---|---|
-| Medallion Architecture | `resources/schemas.yml`, `src/pipeline/` with one folder per layer | Schemas `landing`, `bronze`, `silver`, `gold` (Gold is filled in Phase 3) |
+| Medallion Architecture | `resources/schemas.yml`, `src/pipeline/` with one folder per layer | Schemas `landing`, `bronze`, `silver`, `gold` (`landing` holds files, the others hold tables) |
 | Landing zone (managed volume) | `resources/volumes.yml`, `src/landing/` | `landing.raw_files` |
 | Auto Loader | `src/pipeline/bronze/bronze_tables.py`, the `cloudFiles` reader | `bronze.*` streaming tables |
 | Lineage columns | `src/pipeline/bronze/bronze_tables.py` | `_source_file`, `_ingested_at`, `_batch_number` |
 | Expectations | `config/quality_rules.yml`, applied in `src/pipeline/silver/` | `meridian_t08_pipeline`, expectations of each Silver table |
 | Quarantine | `src/pipeline/ops/quarantine.py` | `ops.quarantine` |
 | SCD Type 2 (AUTO CDC) | `src/pipeline/silver/item_history.py` | `silver.items` |
+| Star schema | `src/pipeline/gold/`, `config/gold_contract.yml` | `gold.dim_*`, `gold.fct_*` |
+| Point-in-time join | `join_item_version` in `src/common/star_schema.py` | `item_version_key` in both facts |
+| Metric view, closing balance | `src/metrics/mv_inventory_kpis.yml` | `gold.mv_inventory_kpis` |
 | Visual data prep | `src/designer/vdp_zero_stock_items.designer.ipynb` | `gold.vdp_zero_stock_items`, job task `visual_data_prep` |
 | Declarative pipeline | `resources/pipeline.yml` | Jobs & Pipelines, `meridian_t08_pipeline` |
 | Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
@@ -64,7 +67,7 @@ Sensitive columns: `i_wholesale_cost` and the stock value derived from it.
 
 Row-filter dimension: warehouse state, with a state-to-warehouse hierarchy.
 
-### KPIs (draft, final in Phase 3)
+### KPIs
 
 | KPI | Definition |
 |---|---|
@@ -72,7 +75,7 @@ Row-filter dimension: warehouse state, with a state-to-warehouse hierarchy.
 | Stock value | Closing units x wholesale cost |
 | Stock-out rate | Item-warehouse pairs with zero units / pairs with a counted quantity, at the closing snapshot |
 | Weeks of cover | Closing units / average weekly demand |
-| Slow-mover share | Threshold to be agreed |
+| Slow-mover share | Stocked pairs with more than 52 weeks of cover / stocked pairs, at the closing snapshot |
 
 ## Design decisions
 
@@ -196,7 +199,70 @@ Built in Lakeflow Designer, versioned in `src/designer/` and run by the job task
 
 **Generated code:** Designer writes one cell per operator. The filter becomes `quantity_on_hand = 0 AND __END_AT IS NULL`, and the output catalog is read from the job parameter at run time.
 
-**Result in `dev`:** 4 items: two in warehouse 3, one in warehouse 4 and one in warehouse 5. A separate SQL query over Silver returns the same rows.
+**Result in `dev` after three batches:** 4 items: two in warehouse 3, one in warehouse 4 and one in warehouse 5. A separate SQL query over Silver returns the same rows.
+
+## Gold and metric view
+
+```mermaid
+erDiagram
+    dim_date ||--o{ fct_inventory_snapshot : snapshot_date
+    dim_warehouse ||--o{ fct_inventory_snapshot : warehouse_key
+    dim_item ||--o{ fct_inventory_snapshot : item_version_key
+    dim_date ||--o{ fct_weekly_demand : snapshot_date
+    dim_warehouse ||--o{ fct_weekly_demand : warehouse_key
+    dim_item ||--o{ fct_weekly_demand : item_version_key
+```
+
+| Part | Where | What it does |
+|---|---|---|
+| Contract | `config/gold_contract.yml` | Grain, keys, types and comments of every Gold table |
+| Business settings | `config/business.yml` | Slow-mover limit and demand window |
+| Shared logic | `src/common/star_schema.py` | Table options and the point-in-time item join |
+| Tables | `src/pipeline/gold/`, one file per table | Three dimensions and two facts |
+| Metric view | `src/metrics/mv_inventory_kpis.yml` | The only definition of every KPI |
+| Deployment | `src/metrics/01_create_metric_view.py` | Creates the metric view, job task `create_metric_view` |
+
+### KPIs
+
+| KPI | Definition | Type |
+|---|---|---|
+| Units on hand | Sum of units at the last snapshot of the period | Closing balance |
+| Stock value | Units x wholesale cost valid on the snapshot date, at the last snapshot | Closing balance |
+| Stock-out rate | Pairs with zero units / pairs counted, at the last snapshot | Ratio |
+| Average weekly demand | Units sold in the period / weeks in the period | Ratio, supports weeks of cover |
+| Weeks of cover | Units on hand / average weekly demand | Ratio over two facts |
+| Slow-mover share | Stocked pairs with more than 52 weeks of cover / stocked pairs, at the last snapshot | Ratio |
+
+A pair is one item in one warehouse.
+
+| Decision | Options considered | Reason for the choice |
+|---|---|---|
+| Closing balance with a window measure and `semiadditive: last` | Plain `SUM`; keep only the last snapshot | `SUM` adds the same stock once per week. Keeping one snapshot loses the trend |
+| `is_month_close` on the stock fact | Closing balance only in the metric view | A plain SQL user can also get a correct month end |
+| Demand at the same grain as stock | Join order lines to stock | Each stock row meets at most one demand row, so nothing is counted twice |
+| Both facts read one Silver-based demand view | Stock fact reads the Gold demand fact | A row filter on Gold could hide demand while the pipeline runs |
+| Facts join `item_version_key` | Join `item_key` | Each fact meets the item version valid on its own date |
+| Demand uses the version valid on the snapshot date | Version valid on each sale date | One row per week and item. A price change inside a week would split the row |
+| Slow mover is more than 52 weeks of cover | 104 weeks; no sales in the quarter | More than a year of stock is easy to explain and uses the same demand as weeks of cover |
+| Slow mover is unknown before 4 weeks of history | Judge from week 1 | With one week of sales almost every item looks slow |
+| Primary and foreign keys declared | Comments only | Catalog Explorer draws the star schema from them. Databricks does not enforce them, so tests check uniqueness |
+
+**Known limit:** about 5% of pairs are not counted at a snapshot. Their demand is in weeks of cover but their stock is not, so cover is slightly understated.
+
+**Result in `dev` over the full quarter (13 batches, 65,000 stock rows):**
+
+| Month | Units on hand | Stock value | Stock-out rate | Weekly demand | Weeks of cover | Slow-mover share |
+|---|---|---|---|---|---|---|
+| October | 2,354,249 | 13,127,881 | 0.15% | 40,670 | 57.9 | 63.9% |
+| November | 2,377,392 | 13,249,265 | 0.04% | 59,721 | 39.8 | 54.0% |
+| December | 2,369,930 | 12,840,295 | 0.15% | 63,076 | 37.6 | 47.7% |
+
+- All six measures equal hand-written SQL for every state and month.
+- A plain sum of the 13 weeks would report 30.9 million units instead of 2.4 million.
+- Gold holds every Silver row and unit. No duplicate keys and no fact row without its dimension row.
+- One job run landed week 13, updated Bronze to Gold in one pipeline update, then created the metric view and ran the visual data prep.
+
+Checks are in `tests/phase_3_gold_checks.sql`.
 
 ### Quota engineering
 
@@ -236,5 +302,8 @@ Built in Lakeflow Designer, versioned in `src/designer/` and run by the job task
 - [Pipeline event log](https://docs.databricks.com/aws/en/ldp/monitor-event-logs)
 - [Lakeflow Designer](https://docs.databricks.com/aws/en/designer/)
 - [Lakeflow Designer parameters](https://docs.databricks.com/aws/en/designer/parameters)
+- [Materialized views in Python](https://docs.databricks.com/aws/en/ldp/developer/ldp-python-ref-materialized-view)
+- [Metric view window measures](https://docs.databricks.com/aws/en/uc-semantics/metric-views/advanced-techniques)
+- [Metric view YAML reference](https://docs.databricks.com/aws/en/uc-semantics/metric-views/yaml-reference)
 - [Table history and time travel](https://docs.databricks.com/aws/en/delta/history)
 - [is_account_group_member](https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member)
