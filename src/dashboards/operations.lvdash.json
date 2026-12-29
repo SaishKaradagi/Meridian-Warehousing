@@ -1,0 +1,1753 @@
+{
+  "datasets": [
+    {
+      "name": "run_attempts",
+      "displayName": "Job run attempts",
+      "queryLines": [
+        "-- One row per attempt: the first run and each repair. A repaired run keeps its failed attempt.\n",
+        "-- The timeline splits a run at every full hour, only the last row of an attempt has a result\n",
+        "WITH attempts AS (\n",
+        "  SELECT run_id,\n",
+        "         result_state,\n",
+        "         period_end_time AS ended_at,\n",
+        "         row_number() OVER (PARTITION BY run_id ORDER BY period_end_time) - 1 AS repair_count,\n",
+        "         lag(period_end_time) OVER (PARTITION BY run_id ORDER BY period_end_time) AS previous_end\n",
+        "  FROM system.lakeflow.job_run_timeline\n",
+        "  WHERE result_state IS NOT NULL\n",
+        "    AND run_type = 'JOB_RUN'\n",
+        "    AND job_parameters['catalog']['value'] = current_catalog()\n",
+        "    AND period_start_time >= date_sub(current_date(), :days_back)\n",
+        ")\n",
+        "SELECT a.run_id,\n",
+        "       a.repair_count,\n",
+        "       if(a.result_state = 'SUCCEEDED', 'Succeeded', 'Failed') AS result,\n",
+        "       if(a.result_state = 'SUCCEEDED', 0, 1) AS is_failed,\n",
+        "       first_value(if(a.result_state = 'SUCCEEDED', 'Succeeded', 'Failed')) OVER (ORDER BY a.ended_at DESC) AS last_result,\n",
+        "       date_format(min(t.period_start_time), 'MM-dd HH:mm:ss') || if(a.repair_count > 0, ' repair', '') AS attempt,\n",
+        "       min(t.period_start_time) AS started_at,\n",
+        "       a.ended_at,\n",
+        "       round(timestampdiff(SECOND, min(t.period_start_time), max(t.period_end_time)) / 60, 1) AS minutes\n",
+        "FROM attempts AS a\n",
+        "JOIN system.lakeflow.job_task_run_timeline AS t\n",
+        "  ON  t.job_run_id = a.run_id\n",
+        "  AND t.period_end_time <= a.ended_at\n",
+        "  AND t.period_end_time > coalesce(a.previous_end, TIMESTAMP '1970-01-01')\n",
+        "GROUP BY a.run_id, a.repair_count, a.result_state, a.ended_at\n",
+        "ORDER BY started_at\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "task_durations",
+      "displayName": "Task durations",
+      "queryLines": [
+        "-- Which task is slowest? Average over successful task runs\n",
+        "SELECT task_key,\n",
+        "       round(avg(seconds), 0) AS average_seconds,\n",
+        "       first_value(task_key) OVER (ORDER BY avg(seconds) DESC) AS slowest_task,\n",
+        "       max(seconds) AS longest_seconds,\n",
+        "       count(*) AS task_runs\n",
+        "FROM (\n",
+        "  SELECT t.task_key, t.run_id, timestampdiff(SECOND, min(t.period_start_time), max(t.period_end_time)) AS seconds\n",
+        "  FROM system.lakeflow.job_task_run_timeline AS t\n",
+        "  JOIN (SELECT DISTINCT run_id FROM system.lakeflow.job_run_timeline\n",
+        "        WHERE run_type = 'JOB_RUN' AND job_parameters['catalog']['value'] = current_catalog()) AS r\n",
+        "    ON t.job_run_id = r.run_id\n",
+        "  WHERE t.period_start_time >= date_sub(current_date(), :days_back)\n",
+        "  GROUP BY t.task_key, t.run_id\n",
+        "  HAVING max(t.result_state) = 'SUCCEEDED'\n",
+        ")\n",
+        "GROUP BY task_key\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "pipeline_updates",
+      "displayName": "Pipeline updates",
+      "queryLines": [
+        "-- How long do pipeline updates take?\n",
+        "SELECT u.update_id,\n",
+        "       date_format(min(u.period_start_time), 'MM-dd HH:mm') AS update_started,\n",
+        "       timestampdiff(SECOND, min(u.period_start_time), max(u.period_end_time)) AS seconds,\n",
+        "       max(u.result_state) AS result_state\n",
+        "FROM system.lakeflow.pipeline_update_timeline AS u\n",
+        "JOIN (SELECT DISTINCT pipeline_id FROM system.lakeflow.pipelines\n",
+        "      WHERE configuration['meridian.catalog'] = current_catalog()) AS p\n",
+        "  ON u.pipeline_id = p.pipeline_id\n",
+        "WHERE u.period_start_time >= date_sub(current_date(), :days_back)\n",
+        "GROUP BY u.update_id\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "expectations",
+      "displayName": "Expectations per update",
+      "queryLines": [
+        "-- Expectation results per pipeline update, from the pipeline event log\n",
+        "WITH events AS (\n",
+        "  SELECT origin.update_id, timestamp,\n",
+        "         explode(from_json(details:flow_progress:data_quality:expectations,\n",
+        "           'array<struct<name: string, dataset: string, passed_records: bigint, failed_records: bigint>>')) AS e\n",
+        "  FROM event_log(TABLE(silver.inventory_snapshots))\n",
+        "  WHERE event_type = 'flow_progress'\n",
+        "    AND timestamp >= date_sub(current_date(), :days_back)\n",
+        ")\n",
+        "SELECT update_id,\n",
+        "       date_format(min(timestamp) OVER (PARTITION BY update_id), 'MM-dd HH:mm') AS update_started,\n",
+        "       split_part(e.dataset, '.', -1) AS silver_table,\n",
+        "       e.name AS rule,\n",
+        "       e.passed_records AS passed,\n",
+        "       e.failed_records AS failed\n",
+        "FROM events\n",
+        "ORDER BY update_started DESC, failed DESC, silver_table, rule\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "rejected_by_batch",
+      "displayName": "Rejected rows per batch",
+      "queryLines": [
+        "-- Is data quality getting worse? Rejected rows as a share of the landed rows of each weekly batch\n",
+        "WITH landed AS (\n",
+        "  SELECT batch_number, CASE entity WHEN 'inventory' THEN 'Stock' WHEN 'catalog_sales' THEN 'Demand' END AS fact, sum(rows_landed) AS rows_landed\n",
+        "  FROM ops.landing_log\n",
+        "  WHERE entity IN ('inventory', 'catalog_sales')\n",
+        "  GROUP BY ALL\n",
+        "),\n",
+        "rejected AS (\n",
+        "  SELECT _batch_number AS batch_number, CASE entity WHEN 'inventory_snapshots' THEN 'Stock' WHEN 'sales_lines' THEN 'Demand' END AS fact, count(*) AS rows_rejected\n",
+        "  FROM ops.quarantine\n",
+        "  GROUP BY ALL\n",
+        ")\n",
+        "SELECT l.batch_number, l.fact, l.rows_landed, coalesce(r.rows_rejected, 0) AS rows_rejected,\n",
+        "       coalesce(r.rows_rejected, 0) / l.rows_landed AS rejected_share\n",
+        "FROM landed AS l\n",
+        "LEFT JOIN rejected AS r ON l.batch_number = r.batch_number AND l.fact = r.fact\n"
+      ]
+    },
+    {
+      "name": "gate_attempts",
+      "displayName": "Quality gate attempts",
+      "queryLines": [
+        "-- Quality gate results, one row per attempt\n",
+        "SELECT date_format(max(checked_at), 'yyyy-MM-dd HH:mm') AS checked_at,\n",
+        "       CAST(job_run_id AS STRING) AS job_run_id,\n",
+        "       repair_count,\n",
+        "       if(count_if(status = 'FAIL') = 0, 'PASS', 'FAIL') AS result,\n",
+        "       count_if(status = 'PASS') AS passed,\n",
+        "       count_if(status = 'FAIL') AS failed,\n",
+        "       array_join(collect_list(CASE WHEN status = 'FAIL' THEN concat(check_name, ': ', measured_value, ' (allowed ', allowed_value, ')') END), ', ') AS failed_checks\n",
+        "FROM ops.quality_gate_results\n",
+        "WHERE checked_at >= date_sub(current_date(), :days_back)\n",
+        "GROUP BY job_run_id, repair_count\n",
+        "ORDER BY checked_at DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "usage",
+      "displayName": "Usage",
+      "queryLines": [
+        "-- What consumes compute? The whole workspace: dev, prod and the shared warehouse\n",
+        "SELECT u.usage_date,\n",
+        "       u.billing_origin_product AS product,\n",
+        "       CASE WHEN u.usage_metadata.job_id IS NOT NULL THEN 'Job: ' || regexp_replace(coalesce(u.usage_metadata.job_name, u.usage_metadata.job_id), '^\\\\[dev [^]]*\\\\]', '[dev]')\n",
+        "            WHEN u.usage_metadata.dlt_pipeline_id IS NOT NULL THEN 'Pipeline: ' || coalesce(p.catalog, u.usage_metadata.dlt_pipeline_id)\n",
+        "            WHEN u.usage_metadata.warehouse_id IS NOT NULL THEN 'SQL warehouse'\n",
+        "            ELSE initcap(replace(u.billing_origin_product, '_', ' ')) END AS consumer,\n",
+        "       sum(u.usage_quantity) AS dbu,\n",
+        "       sum(u.usage_quantity * coalesce(l.pricing.default, 0)) AS list_price_usd\n",
+        "FROM system.billing.usage AS u\n",
+        "LEFT JOIN system.billing.list_prices AS l\n",
+        "  ON  u.sku_name = l.sku_name AND u.cloud = l.cloud AND u.usage_unit = l.usage_unit\n",
+        "  AND u.usage_start_time >= l.price_start_time\n",
+        "  AND (l.price_end_time IS NULL OR u.usage_start_time < l.price_end_time)\n",
+        "LEFT JOIN (SELECT pipeline_id, max_by(configuration['meridian.catalog'], change_time) AS catalog FROM system.lakeflow.pipelines GROUP BY pipeline_id) AS p\n",
+        "  ON u.usage_metadata.dlt_pipeline_id = p.pipeline_id\n",
+        "WHERE u.usage_unit = 'DBU'\n",
+        "  AND u.usage_date >= date_sub(current_date(), :days_back)\n",
+        "GROUP BY ALL\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "slow_queries",
+      "displayName": "Slow queries",
+      "queryLines": [
+        "-- Which queries are slow? Email addresses in the text are hidden\n",
+        "SELECT date_format(start_time, 'yyyy-MM-dd HH:mm') AS started_at,\n",
+        "       coalesce(client_application, 'Pipeline') AS source,\n",
+        "       statement_type,\n",
+        "       round(total_duration_ms / 1000, 1) AS seconds,\n",
+        "       round(coalesce(waiting_for_compute_duration_ms, 0) / 1000, 1) AS waiting_seconds,\n",
+        "       read_rows,\n",
+        "       left(regexp_replace(regexp_replace(statement_text, '[^ \\'\"]+@[^ \\'\"]+', '<user>'), '\\\\s+', ' '), 120) AS query\n",
+        "FROM system.query.history\n",
+        "WHERE start_time >= date_sub(current_date(), :days_back)\n",
+        "ORDER BY total_duration_ms DESC\n",
+        "LIMIT 15\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "gold_lineage",
+      "displayName": "Gold lineage",
+      "queryLines": [
+        "-- Where does Gold data come from?\n",
+        "SELECT target_table_name AS gold_table,\n",
+        "       array_join(array_sort(collect_set(source_table_schema || '.' || source_table_name)), ', ') AS built_from,\n",
+        "       max(event_time) AS last_written\n",
+        "FROM system.access.table_lineage\n",
+        "WHERE target_table_catalog = current_catalog()\n",
+        "  AND target_table_schema = 'gold'\n",
+        "  AND source_table_name IS NOT NULL\n",
+        "  AND NOT startswith(target_table_name, '__')\n",
+        "  AND NOT startswith(source_table_name, '__')\n",
+        "  AND event_time >= date_sub(current_date(), :days_back)\n",
+        "GROUP BY target_table_name\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Days back",
+          "keyword": "days_back",
+          "dataType": "INTEGER",
+          "defaultSelection": {
+            "values": {
+              "dataType": "INTEGER",
+              "values": [
+                {
+                  "value": "30"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "run_health",
+      "displayName": "Run health",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "run_health_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Run health\n",
+                "Did the last run succeed, what is slow, and is data quality getting worse? Only the job and pipeline of this environment. System tables can be up to one hour late. All times are UTC."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "days_back_run_health",
+            "queries": [
+              {
+                "name": "days_run_attempts",
+                "query": {
+                  "datasetName": "run_attempts",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "days_task_durations",
+                "query": {
+                  "datasetName": "task_durations",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "days_pipeline_updates",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "days_expectations",
+                "query": {
+                  "datasetName": "expectations",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "days_gate_attempts",
+                "query": {
+                  "datasetName": "gate_attempts",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_run_attempts"
+                  },
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_task_durations"
+                  },
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_pipeline_updates"
+                  },
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_expectations"
+                  },
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_gate_attempts"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days back"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "last_run",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "run_attempts",
+                  "fields": [
+                    {
+                      "name": "max(last_result)",
+                      "expression": "MAX(`last_result`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(last_result)",
+                  "displayName": "Last run"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Last run",
+                "showDescription": true,
+                "description": "Result of the latest attempt"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "failed_attempts",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "run_attempts",
+                  "fields": [
+                    {
+                      "name": "sum(is_failed)",
+                      "expression": "SUM(`is_failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(is_failed)",
+                  "displayName": "Failed attempts",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed attempts",
+                "showDescription": true,
+                "description": "Failures stay counted after a repair"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "slowest_task",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "task_durations",
+                  "fields": [
+                    {
+                      "name": "max(slowest_task)",
+                      "expression": "MAX(`slowest_task`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(slowest_task)",
+                  "displayName": "Slowest task"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Slowest task",
+                "showDescription": true,
+                "description": "Highest average duration"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "average_update",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "avg(seconds)",
+                      "expression": "AVG(`seconds`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(seconds)",
+                  "displayName": "Average pipeline update",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average pipeline update",
+                "showDescription": true,
+                "description": "Seconds"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 3,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "attempts_chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "run_attempts",
+                  "fields": [
+                    {
+                      "name": "attempt",
+                      "expression": "`attempt`"
+                    },
+                    {
+                      "name": "sum(minutes)",
+                      "expression": "SUM(`minutes`)"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "attempt",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Attempt started"
+                },
+                "y": {
+                  "fieldName": "sum(minutes)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Minutes",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "result",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Failed",
+                        "color": "#D64550"
+                      },
+                      {
+                        "value": "Succeeded",
+                        "color": "#2E9E6B"
+                      }
+                    ]
+                  },
+                  "displayName": "Result"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Job run attempts",
+                "showDescription": true,
+                "description": "Every run and every repair. Red is a failure"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "task_chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "task_durations",
+                  "fields": [
+                    {
+                      "name": "task_key",
+                      "expression": "`task_key`"
+                    },
+                    {
+                      "name": "max(average_seconds)",
+                      "expression": "MAX(`average_seconds`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "task_key",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Task"
+                },
+                "y": {
+                  "fieldName": "max(average_seconds)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Average seconds",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Task duration",
+                "showDescription": true,
+                "description": "Successful task runs"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "update_chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "pipeline_updates",
+                  "fields": [
+                    {
+                      "name": "update_started",
+                      "expression": "`update_started`"
+                    },
+                    {
+                      "name": "max(seconds)",
+                      "expression": "MAX(`seconds`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "update_started",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Update started"
+                },
+                "y": {
+                  "fieldName": "max(seconds)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Seconds",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Pipeline update duration"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 12,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "gate_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "gate_attempts",
+                  "fields": [
+                    {
+                      "name": "checked_at",
+                      "expression": "`checked_at`"
+                    },
+                    {
+                      "name": "job_run_id",
+                      "expression": "`job_run_id`"
+                    },
+                    {
+                      "name": "repair_count",
+                      "expression": "`repair_count`"
+                    },
+                    {
+                      "name": "result",
+                      "expression": "`result`"
+                    },
+                    {
+                      "name": "passed",
+                      "expression": "`passed`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    },
+                    {
+                      "name": "failed_checks",
+                      "expression": "`failed_checks`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "checked_at",
+                    "displayName": "Checked at"
+                  },
+                  {
+                    "fieldName": "job_run_id",
+                    "displayName": "Job run"
+                  },
+                  {
+                    "fieldName": "repair_count",
+                    "displayName": "Repair"
+                  },
+                  {
+                    "fieldName": "result",
+                    "displayName": "Result"
+                  },
+                  {
+                    "fieldName": "passed",
+                    "displayName": "Passed"
+                  },
+                  {
+                    "fieldName": "failed",
+                    "displayName": "Failed"
+                  },
+                  {
+                    "fieldName": "failed_checks",
+                    "displayName": "Failed checks"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Quality gate results",
+                "showDescription": true,
+                "description": "From ops.quality_gate_results. The deliberate failure stays next to its repair"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "rejected_chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "rejected_by_batch",
+                  "fields": [
+                    {
+                      "name": "batch_number",
+                      "expression": "`batch_number`"
+                    },
+                    {
+                      "name": "max(rejected_share)",
+                      "expression": "MAX(`rejected_share`)"
+                    },
+                    {
+                      "name": "fact",
+                      "expression": "`fact`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "batch_number",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Weekly batch"
+                },
+                "y": {
+                  "fieldName": "max(rejected_share)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Rejected share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "fact",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Fact"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rejected rows per batch",
+                "showDescription": true,
+                "description": "A rising line means that data quality is getting worse"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expectation_chart",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "expectations",
+                  "fields": [
+                    {
+                      "name": "update_started",
+                      "expression": "`update_started`"
+                    },
+                    {
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
+                    },
+                    {
+                      "name": "silver_table",
+                      "expression": "`silver_table`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "update_started",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Update started"
+                },
+                "y": {
+                  "fieldName": "sum(failed)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Failed records",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "silver_table",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Table"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Failed expectation records per update",
+                "showDescription": true,
+                "description": "From the pipeline event log. One row can fail more than one rule"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 23,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "expectation_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "expectations",
+                  "fields": [
+                    {
+                      "name": "update_started",
+                      "expression": "`update_started`"
+                    },
+                    {
+                      "name": "silver_table",
+                      "expression": "`silver_table`"
+                    },
+                    {
+                      "name": "rule",
+                      "expression": "`rule`"
+                    },
+                    {
+                      "name": "passed",
+                      "expression": "`passed`"
+                    },
+                    {
+                      "name": "failed",
+                      "expression": "`failed`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "update_started",
+                    "displayName": "Update started"
+                  },
+                  {
+                    "fieldName": "silver_table",
+                    "displayName": "Table"
+                  },
+                  {
+                    "fieldName": "rule",
+                    "displayName": "Rule"
+                  },
+                  {
+                    "fieldName": "passed",
+                    "displayName": "Passed"
+                  },
+                  {
+                    "fieldName": "failed",
+                    "displayName": "Failed"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Expectation results",
+                "showDescription": true,
+                "description": "Pass and fail counts of every rule and update"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 29,
+            "width": 12,
+            "height": 7
+          }
+        }
+      ]
+    },
+    {
+      "name": "cost_usage",
+      "displayName": "Cost and usage",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "cost_title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Cost and usage\n",
+                "What consumes compute, which queries are slow, and where does Gold data come from? Usage and queries cover the **whole workspace**, because dev and prod share one SQL warehouse. Free Edition is not billed: the price is what the same usage would cost at list price."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "days_back_cost_usage",
+            "queries": [
+              {
+                "name": "days_usage",
+                "query": {
+                  "datasetName": "usage",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "days_slow_queries",
+                "query": {
+                  "datasetName": "slow_queries",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "days_gold_lineage",
+                "query": {
+                  "datasetName": "gold_lineage",
+                  "parameters": [
+                    {
+                      "name": "days_back",
+                      "keyword": "days_back"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_usage"
+                  },
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_slow_queries"
+                  },
+                  {
+                    "parameterName": "days_back",
+                    "queryName": "days_gold_lineage"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Days back"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "total_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(dbu)",
+                  "displayName": "DBU used",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DBU used",
+                "showDescription": true,
+                "description": "Databricks units"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "list_price",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "sum(list_price_usd)",
+                      "expression": "SUM(`list_price_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(list_price_usd)",
+                  "displayName": "Value at list price",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Value at list price",
+                "showDescription": true,
+                "description": "Not charged on Free Edition"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "slowest_query",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "slow_queries",
+                  "fields": [
+                    {
+                      "name": "max(seconds)",
+                      "expression": "MAX(`seconds`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(seconds)",
+                  "displayName": "Slowest query",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Slowest query",
+                "showDescription": true,
+                "description": "Seconds"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "daily_usage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    },
+                    {
+                      "name": "product",
+                      "expression": "`product`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Day"
+                },
+                "y": {
+                  "fieldName": "sum(dbu)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "DBU",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "product",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Product"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "DBU per day",
+                "showDescription": true,
+                "description": "By product"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "consumers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "usage",
+                  "fields": [
+                    {
+                      "name": "consumer",
+                      "expression": "`consumer`"
+                    },
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "consumer",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  },
+                  "displayName": "Consumer"
+                },
+                "y": {
+                  "fieldName": "sum(dbu)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "DBU",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "What consumes compute"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 6,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "slow_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "slow_queries",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "source",
+                      "expression": "`source`"
+                    },
+                    {
+                      "name": "statement_type",
+                      "expression": "`statement_type`"
+                    },
+                    {
+                      "name": "seconds",
+                      "expression": "`seconds`"
+                    },
+                    {
+                      "name": "waiting_seconds",
+                      "expression": "`waiting_seconds`"
+                    },
+                    {
+                      "name": "read_rows",
+                      "expression": "`read_rows`"
+                    },
+                    {
+                      "name": "query",
+                      "expression": "`query`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Started at"
+                  },
+                  {
+                    "fieldName": "source",
+                    "displayName": "Source"
+                  },
+                  {
+                    "fieldName": "statement_type",
+                    "displayName": "Type"
+                  },
+                  {
+                    "fieldName": "seconds",
+                    "displayName": "Seconds"
+                  },
+                  {
+                    "fieldName": "waiting_seconds",
+                    "displayName": "Waiting for compute"
+                  },
+                  {
+                    "fieldName": "read_rows",
+                    "displayName": "Rows read"
+                  },
+                  {
+                    "fieldName": "query",
+                    "displayName": "Query"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Slowest queries",
+                "showDescription": true,
+                "description": "Top 15 of the workspace"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "lineage_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "gold_lineage",
+                  "fields": [
+                    {
+                      "name": "gold_table",
+                      "expression": "`gold_table`"
+                    },
+                    {
+                      "name": "built_from",
+                      "expression": "`built_from`"
+                    },
+                    {
+                      "name": "last_written",
+                      "expression": "`last_written`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "gold_table",
+                    "displayName": "Gold object"
+                  },
+                  {
+                    "fieldName": "built_from",
+                    "displayName": "Built from"
+                  },
+                  {
+                    "fieldName": "last_written",
+                    "displayName": "Last recorded"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Where Gold data comes from",
+                "showDescription": true,
+                "description": "From system.access.table_lineage"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 5
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    }
+  }
+}

@@ -10,3 +10,13 @@ resources:
       # Every viewer queries with their own permissions, so row filters and masks apply to them.
       # true would show everyone the data of the person who deployed
       embed_credentials: false
+
+    operations_dashboard:
+      display_name: Meridian Warehousing Operations
+      file_path: ../src/dashboards/operations.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # The queries call current_catalog() to pick the job and pipeline of this target
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ops
+      # System tables stay visible only to people who may read them
+      embed_credentials: false

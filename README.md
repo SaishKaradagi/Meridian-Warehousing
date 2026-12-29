@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 6 complete. Next: Phase 7, operations dashboard.
+**Status:** Phase 7 built in `dev`, evidence in progress. Next: Phase 8, Genie Agent.
 
 ## Environments
 
@@ -46,6 +46,8 @@ databricks bundle deploy -t dev
 | Schedule and failure email | `resources/job.yml`, status per target in `databricks.yml` | `meridian_t08_job`, Schedules and Job notifications |
 | Saved parameterised queries | `src/queries/`, parameters in `config/saved_queries.yml` | Workspace folder `meridian_queries/<catalog>` |
 | KPI dashboard | `resources/dashboards.yml`, `src/dashboards/meridian_warehousing.lvdash.json` | Dashboards, `Meridian Warehousing`; job task `refresh_dashboard` |
+| Operations dashboard | `src/dashboards/operations.lvdash.json` | Dashboards, `Meridian Warehousing Operations` |
+| Alert on a failed run (stretch) | `resources/alerts.yml` | Alerts, `Meridian Warehousing latest run failed` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
@@ -475,11 +477,40 @@ Evidence: `p6_dashboard_admin.png`, `p6_dashboard_restricted.png`, `p6_dashboard
 
 **Known limit:** the refresh runs as the job owner. Other viewers use their own permissions, so they do not share its cached results.
 
+## Operations
+
+Dashboard `Meridian Warehousing Operations`, two pages. One parameter on each page sets how many days to look back.
+
+| Question | Widget | Source |
+|---|---|---|
+| Did the last run succeed? | Last run, failed attempts, job run attempts | `system.lakeflow.job_run_timeline`, `job_task_run_timeline` |
+| Which task is slowest? | Slowest task, task duration | `system.lakeflow.job_task_run_timeline` |
+| How long do pipeline updates take? | Average pipeline update, update duration | `system.lakeflow.pipeline_update_timeline`, `pipelines` |
+| Is data quality getting worse? | Rejected rows per batch, quality gate results | `ops.landing_log`, `ops.quarantine`, `ops.quality_gate_results` |
+| Which expectations fail? | Failed records per update, expectation results | Pipeline event log, `event_log()` |
+| What consumes compute? | DBU used, DBU per day, consumers | `system.billing.usage`, `list_prices` |
+| Which queries are slow? | Slowest queries | `system.query.history` |
+| Where does Gold data come from? | Lineage table | `system.access.table_lineage` |
+
+**System tables that could not be used:** none. Every table above is readable on this Free Edition workspace. The project tables in `ops` cover data quality, which system tables do not measure for this gate.
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| One row per attempt | One row per run | A repaired run ends as succeeded. Counting runs would hide the failure |
+| Only timeline rows with a result count as an attempt | Every timeline row | A run is split into one row per hour, so long runs would be counted several times |
+| `current_catalog()` selects the job and pipeline | Job names or ids in the SQL | The same file works in `dev` and `prod` |
+| Usage and queries for the whole workspace | Only this target | Both targets share one warehouse, so its usage cannot be divided |
+| Value at list price is shown as a comparison | DBU only | Free Edition is not billed, but a price shows which consumer matters |
+| Published with individual data permissions | Shared data permissions | System tables stay visible only to people who may read them |
+| Alert two hours after the job | Right after the job | System tables can be one hour late. The job itself also sends an email at once |
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
 - `is_account_group_member` and `is_member` both recognise groups created in workspace settings. The project uses `is_account_group_member`.
-- System tables readable: `billing.usage`, `query.history` (rows returned); `lakeflow.jobs`, `lakeflow.job_run_timeline`, `lakeflow.job_task_run_timeline`, `lakeflow.pipelines`, `access.table_lineage` (readable, still empty because nothing has run yet).
+- System tables readable, with rows: `billing.usage`, `billing.list_prices`, `query.history`, `access.table_lineage` and `lakeflow` (`jobs`, `job_run_timeline`, `job_task_run_timeline`, `pipelines`, `pipeline_update_timeline`, `pipeline_events`).
 
 ## Deviations from the brief
 
@@ -523,3 +554,8 @@ Evidence: `p6_dashboard_admin.png`, `p6_dashboard_restricted.png`, `p6_dashboard
 - [Share a dashboard, data permissions](https://docs.databricks.com/aws/en/dashboards/share/share)
 - [Dashboard task for jobs](https://docs.databricks.com/aws/en/jobs/dashboard)
 - [Dashboard catalog per target](https://docs.databricks.com/aws/en/dev-tools/bundles/examples)
+- [Jobs and pipelines system tables](https://docs.databricks.com/aws/en/admin/system-tables/jobs)
+- [Billing system table](https://docs.databricks.com/aws/en/admin/system-tables/billing)
+- [Query history system table](https://docs.databricks.com/aws/en/admin/system-tables/query-history)
+- [Lineage system tables](https://docs.databricks.com/aws/en/admin/system-tables/lineage)
+- [SQL alerts](https://docs.databricks.com/aws/en/sql/user/alerts)

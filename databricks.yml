@@ -25,6 +25,9 @@ variables:
   schedule_cron:
     description: When the job runs. Mondays at 06:00
     default: "0 0 6 ? * MON"
+  alert_cron:
+    description: When the alert checks the latest run. Mondays at 08:00. System tables can be one hour late
+    default: "0 0 8 ? * MON"
   schedule_timezone:
     description: Time zone of the schedule
     default: Asia/Kolkata
