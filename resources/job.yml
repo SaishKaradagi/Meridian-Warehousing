@@ -1,4 +1,4 @@
-# End-to-end job. Governance and quality gate join in later phases.
+# End-to-end job. The quality gate joins in Phase 5.
 resources:
   jobs:
     meridian_job:
@@ -16,7 +16,13 @@ resources:
         - name: bundle_files_path
           default: ${workspace.file_path}
       tasks:
+        # First: the Gold definitions name the filter and mask functions
+        - task_key: security_setup
+          notebook_task:
+            notebook_path: ../src/governance/01_security_setup.py
         - task_key: land_batch
+          depends_on:
+            - task_key: security_setup
           notebook_task:
             notebook_path: ../src/landing/01_land_batch.py
         - task_key: run_pipeline
@@ -36,3 +42,9 @@ resources:
             - task_key: run_pipeline
           notebook_task:
             notebook_path: ../src/designer/vdp_zero_stock_items.designer.ipynb
+        - task_key: protect_and_audit
+          depends_on:
+            - task_key: create_metric_view
+            - task_key: visual_data_prep
+          notebook_task:
+            notebook_path: ../src/governance/02_protect_and_audit.py
