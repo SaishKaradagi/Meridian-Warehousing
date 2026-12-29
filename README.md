@@ -3,14 +3,14 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 4 complete in `dev`. Next: Phase 5, bundle and job.
+**Status:** Phase 5 complete. Next: Phase 6, SQL and KPI dashboard.
 
 ## Environments
 
 | Target | Catalog | Schedules | Deploys from |
 |---|---|---|---|
 | `dev` | `meridian_t08_dev` | Paused | Any phase branch |
-| `prod` | `meridian_t08` | Active | `main` only |
+| `prod` | `meridian_t08` | Paused until the production run in Phase 10 | `main` only |
 
 Both catalogs hold the schemas `landing`, `bronze`, `silver`, `gold`, `gov` and `ops`, and the managed volume `landing.raw_files`.
 
@@ -42,6 +42,8 @@ databricks bundle deploy -t dev
 | Visual data prep | `src/designer/vdp_zero_stock_items.designer.ipynb` | `gold.vdp_zero_stock_items`, job task `visual_data_prep` |
 | Declarative pipeline | `resources/pipeline.yml` | Jobs & Pipelines, `meridian_t08_pipeline` |
 | Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
+| Data quality gate | `config/quality_gate.yml`, `src/quality/` | `ops.quality_gate_results`, job task `quality_gate` |
+| Schedule and failure email | `resources/job.yml`, status per target in `databricks.yml` | `meridian_t08_job`, Schedules and Job notifications |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
@@ -355,6 +357,65 @@ One query, `evidence/queries/phase_4/p4_access_check.sql`, run by the same user 
 
 **Stretch goal:** one policy on schema `gov` masks every column tagged `purchase_cost`. It is shown on a separate table, because two different masks on one column block the query.
 
+## Orchestration
+
+```mermaid
+flowchart LR
+  A[security_setup] --> B[land_batch] --> C[run_pipeline]
+  C --> D[create_metric_view] --> F[protect_and_audit]
+  C --> E[visual_data_prep] --> F
+  F --> G[quality_gate]
+```
+
+One command deploys everything and one runs it:
+
+```
+databricks bundle deploy -t dev
+databricks bundle run meridian_job -t dev
+databricks bundle run meridian_job -t dev --params batch_number=4
+```
+
+`batch_number` is `next` by default. A number lands that batch. A batch that would skip a week is refused, and one that is already landed is left alone.
+
+### Quality gate
+
+| Check | Fails when |
+|---|---|
+| `gate_sees_all_rows` | The job owner is outside `t08_admins`. The row filter would hide rows and the other checks would prove nothing |
+| `table_not_empty` | A Gold table has no rows |
+| `unique_key` | A declared key repeats |
+| `no_orphan_rows` | A fact row has no row in one of its dimensions |
+| `units_match_silver` | Units differ between Gold and Silver |
+| `closing_units_match_fact` | The metric view differs from the last snapshot of the fact |
+| `latest_week_loaded` | The newest landed week is not in Gold |
+| `quarantine_share` | More than 5% of the landed fact rows were rejected. The normal share is about 1.2% |
+
+### Failure and repair
+
+The limit for rejected rows was lowered from 5% to 1% in `dev`. The real share is 1.18%, so the gate failed and the failure email arrived. The limit was restored and only `quality_gate` was repaired.
+
+| Run | Attempt | Passed | Failed | Evidence |
+|---|---|---|---|---|
+| Normal run | First | 22 | 0 | `p5_run_success.png` |
+| Lowered limit | First | 21 | 1, `quarantine_share` | `p5_run_failed.png` |
+| Same run, limit restored | Repair | 22 | 0 | `p5_run_repaired.png` |
+
+All three attempts are in `ops.quality_gate_results` (`p5_gate_results.png`). Task graph: `p5_job_dag.png`. Validate and deploy output: `p5_validate_dev.png`, `p5_validate_prod.png`, `p5_deploy_dev.png`.
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| Schemas and volume from Section 5 are bound to the bundle | Recreate them, or refer to them as variables | Existing objects are kept and still managed as code. `prevent_destroy` protects them in `prod` |
+| Results are written before the task fails | Raise on the first failed check | One run shows every problem, and a failure leaves a record |
+| Tables, keys and references come from the Gold contract | A second list in the gate | A new Gold table is checked without new code |
+| Stock value is not compared | Compare it like the units | The job owner is outside `t08_pii_readers`, so the mask returns an empty value. The metric view tests compare it |
+| No automatic retry on the gate | Serverless default retries | The same data gives the same answer. A retry only costs quota and delays the email |
+| Weekly schedule, Monday 06:00 | Daily | One batch is one week |
+| `prod` schedule paused until Phase 10 | Active from Phase 5 | Phase 10 of the brief activates it for one scheduled run and then pauses it. Until then `dev` and `prod` share one daily quota |
+| Notification address taken from the deploying login | Address in the repository | No personal data in Git |
+| One hour limit on the run | No limit | A stuck run would use the daily quota |
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -386,6 +447,10 @@ One query, `evidence/queries/phase_4/p4_access_check.sql`, run by the same user 
 - [Create governed tags](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-create-governed-tag)
 - [SET TAG](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-ddl-set-tag)
 - [ABAC policies](https://docs.databricks.com/aws/en/data-governance/unity-catalog/abac/policies)
+- [Repair a job run](https://docs.databricks.com/aws/en/jobs/repair-job-failures)
+- [Job notifications](https://docs.databricks.com/aws/en/jobs/notifications)
+- [Dynamic value references](https://docs.databricks.com/aws/en/jobs/dynamic-value-references)
+- [Serverless jobs and retries](https://docs.databricks.com/aws/en/jobs/run-serverless-jobs)
 - [Pipeline event log](https://docs.databricks.com/aws/en/ldp/monitor-event-logs)
 - [Lakeflow Designer](https://docs.databricks.com/aws/en/designer/)
 - [Lakeflow Designer parameters](https://docs.databricks.com/aws/en/designer/parameters)

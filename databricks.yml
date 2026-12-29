@@ -22,6 +22,15 @@ variables:
   use_demo_states:
     description: Give warehouses demo states so the state row filter can be tested
     default: "false"
+  schedule_cron:
+    description: When the job runs. Mondays at 06:00
+    default: "0 0 6 ? * MON"
+  schedule_timezone:
+    description: Time zone of the schedule
+    default: Asia/Kolkata
+  schedule_status:
+    description: PAUSED or UNPAUSED
+    default: PAUSED
 
 # Private notes and evidence never leave the laptop through bundle sync
 sync:
@@ -53,6 +62,7 @@ targets:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
     variables:
       catalog: meridian_t08
+      schedule_status: PAUSED    # UNPAUSED only for the Phase 10 production run
     # Prod holds the Section 5 objects, so a bundle destroy must not remove them
     resources:
       schemas:
