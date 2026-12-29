@@ -3,14 +3,14 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 5 built in `dev`, failure and repair evidence in progress. Next: Phase 6, SQL and KPI dashboard.
+**Status:** Phase 5 complete. Next: Phase 6, SQL and KPI dashboard.
 
 ## Environments
 
 | Target | Catalog | Schedules | Deploys from |
 |---|---|---|---|
 | `dev` | `meridian_t08_dev` | Paused | Any phase branch |
-| `prod` | `meridian_t08` | Active | `main` only |
+| `prod` | `meridian_t08` | Paused until the production run in Phase 10 | `main` only |
 
 Both catalogs hold the schemas `landing`, `bronze`, `silver`, `gold`, `gov` and `ops`, and the managed volume `landing.raw_files`.
 
@@ -390,6 +390,18 @@ databricks bundle run meridian_job -t dev --params batch_number=4
 | `latest_week_loaded` | The newest landed week is not in Gold |
 | `quarantine_share` | More than 5% of the landed fact rows were rejected. The normal share is about 1.2% |
 
+### Failure and repair
+
+The limit for rejected rows was lowered from 5% to 1% in `dev`. The real share is 1.18%, so the gate failed and the failure email arrived. The limit was restored and only `quality_gate` was repaired.
+
+| Run | Attempt | Passed | Failed | Evidence |
+|---|---|---|---|---|
+| Normal run | First | 22 | 0 | `p5_run_success.png` |
+| Lowered limit | First | 21 | 1, `quarantine_share` | `p5_run_failed.png` |
+| Same run, limit restored | Repair | 22 | 0 | `p5_run_repaired.png` |
+
+All three attempts are in `ops.quality_gate_results` (`p5_gate_results.png`). Task graph: `p5_job_dag.png`. Validate and deploy output: `p5_validate_dev.png`, `p5_validate_prod.png`, `p5_deploy_dev.png`.
+
 ### Decisions
 
 | Choice | Rejected | Reason |
@@ -400,6 +412,7 @@ databricks bundle run meridian_job -t dev --params batch_number=4
 | Stock value is not compared | Compare it like the units | The job owner is outside `t08_pii_readers`, so the mask returns an empty value. The metric view tests compare it |
 | No automatic retry on the gate | Serverless default retries | The same data gives the same answer. A retry only costs quota and delays the email |
 | Weekly schedule, Monday 06:00 | Daily | One batch is one week |
+| `prod` schedule paused until Phase 10 | Active from Phase 5 | Phase 10 of the brief activates it for one scheduled run and then pauses it. Until then `dev` and `prod` share one daily quota |
 | Notification address taken from the deploying login | Address in the repository | No personal data in Git |
 | One hour limit on the run | No limit | A stuck run would use the daily quota |
 
