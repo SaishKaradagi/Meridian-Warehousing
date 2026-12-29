@@ -1,0 +1,25 @@
+# Saved queries of the SQL Editor. Each one is src/queries/<name>.sql with typed parameters
+kpis_by_warehouse:
+  title: KPIs by warehouse
+  description: Closing stock, value, stock-outs and cover per warehouse for a period. Reads the metric view
+  parameters:
+    - {name: warehouse_state, title: Warehouse state (ALL for every state), type: text, value: ALL}
+    - {name: from_date, title: From date, type: date, value: "2002-10-01"}
+    - {name: to_date, title: To date, type: date, value: "2002-12-31"}
+    - {name: minimum_units, title: Minimum units on hand, type: number, value: 0}
+
+items_running_low:
+  title: Items running low
+  description: Items whose stock lasts less than the chosen number of weeks, at the last count before a date
+  parameters:
+    - {name: category, title: Category (ALL for every category), type: text, value: ALL}
+    - {name: as_of_date, title: As of date, type: date, value: "2002-12-31"}
+    - {name: maximum_weeks_of_cover, title: Fewer weeks of cover than, type: number, value: 2}
+
+price_change_history:
+  title: Price change history
+  description: Price changes of an item and the weekly sales under each price (SCD Type 2, point-in-time join)
+  parameters:
+    - {name: category, title: Category (ALL for every category), type: text, value: ALL}
+    - {name: changed_since, title: Changed since, type: date, value: "2002-10-01"}
+    - {name: minimum_change_percent, title: Minimum change in percent, type: number, value: 5}

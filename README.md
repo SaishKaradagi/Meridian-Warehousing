@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 5 complete. Next: Phase 6, SQL and KPI dashboard.
+**Status:** Phase 6 complete. Next: Phase 7, operations dashboard.
 
 ## Environments
 
@@ -44,6 +44,8 @@ databricks bundle deploy -t dev
 | Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
 | Data quality gate | `config/quality_gate.yml`, `src/quality/` | `ops.quality_gate_results`, job task `quality_gate` |
 | Schedule and failure email | `resources/job.yml`, status per target in `databricks.yml` | `meridian_t08_job`, Schedules and Job notifications |
+| Saved parameterised queries | `src/queries/`, parameters in `config/saved_queries.yml` | Workspace folder `meridian_queries/<catalog>` |
+| KPI dashboard | `resources/dashboards.yml`, `src/dashboards/meridian_warehousing.lvdash.json` | Dashboards, `Meridian Warehousing`; job task `refresh_dashboard` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
@@ -364,7 +366,7 @@ flowchart LR
   A[security_setup] --> B[land_batch] --> C[run_pipeline]
   C --> D[create_metric_view] --> F[protect_and_audit]
   C --> E[visual_data_prep] --> F
-  F --> G[quality_gate]
+  F --> G[quality_gate] --> H[refresh_dashboard]
 ```
 
 One command deploys everything and one runs it:
@@ -416,6 +418,63 @@ All three attempts are in `ops.quality_gate_results` (`p5_gate_results.png`). Ta
 | Notification address taken from the deploying login | Address in the repository | No personal data in Git |
 | One hour limit on the run | No limit | A stuck run would use the daily quota |
 
+## Serving
+
+### Saved queries
+
+| Query | Question | Reads | Text | Date | Number |
+|---|---|---|---|---|---|
+| KPIs by warehouse | Which warehouses hold the stock, and how long will it last? | Metric view | `warehouse_state` | `from_date`, `to_date` | `minimum_units` |
+| Items running low | Which items should be reordered first? | Star schema | `category` | `as_of_date` | `maximum_weeks_of_cover` |
+| Price change history | Which prices changed, and what was sold per week under each price? | Star schema, point-in-time join | `category` | `changed_since` | `minimum_change_percent` |
+
+Values are passed as named parameter markers (`:category`), never pasted into the SQL. `src/queries/01_save_queries.py` creates or updates the queries, run by hand once per target.
+Evidence: `p6_query_kpis_by_warehouse.png`, `p6_query_items_running_low.png`, `p6_query_price_change_history.png`.
+
+### KPI dashboard
+
+| Required | On the dashboard |
+|---|---|
+| Main dataset | Metric view `gold.mv_inventory_kpis` |
+| Filters | Month, warehouse state, category |
+| Parameter | Cover below (weeks), default 2 |
+| Counters | Units on hand, stock value, stock-out rate, weeks of cover, slow-mover share, average weekly demand |
+| Monthly trend | Units on hand and weeks of cover |
+| Breakdown by the row-filter dimension | Units on hand by state and warehouse |
+| Chart drafted with AI | Stock-out rate by category |
+| Detail table | Items running low (`p6_dashboard_detail.png`) |
+| Text box | KPI definitions |
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| Published with individual data permissions (`embed_credentials: false`) | Shared data permissions, the default | With shared permissions every viewer sees the rows and values of the publisher. The filter and masks would test the publisher, not the reader |
+| Refresh as the last job task, after the quality gate | A schedule on the dashboard | It runs exactly when new data has passed the checks, it is code, and it follows the job schedule. A failed gate stops it |
+| Metric view selected directly as dataset | A `SELECT` with grouped values | The dashboard asks the metric view again for every chart and filter, so closing balances and ratios stay correct. Grouped values cannot be added up again |
+| The parameter works in the detail query, filters work on fields | Parameters everywhere | The limit applies to a ratio after grouping, which a field filter cannot do before the rows are returned |
+| Queries created by a notebook | Bundle resource | Bundles have no resource type for saved queries |
+
+### Restricted access test
+
+Same published dashboard, same user, before and after leaving `t08_admins`. The entitlement is warehouse 1.
+
+| KPI | In `t08_admins` | Entitled to warehouse 1 |
+|---|---|---|
+| Units on hand | 2,369,930 | 481,161 |
+| Stock-out rate | 0.15% | 0.32% |
+| Weeks of cover | 44.4 | 44.3 |
+| Slow-mover share | 47.7% | 49.1% |
+| Average weekly demand | 53,426 | 10,856 |
+| Stock value | Empty | Empty |
+| States | GA, KY, TN | TN |
+
+Evidence: `p6_dashboard_admin.png`, `p6_dashboard_restricted.png`, `p6_dashboard_restricted_state.png`. The admin numbers equal hand-written SQL (`p6_dashboard_matches.png`).
+
+**Chart drafted with AI:** "Bar chart of stock-out rate by category". The draft used the right measure but listed categories by name. It was corrected to sort by the highest rate (`p6_ai_chart_draft.png`, `p6_ai_chart_corrected.png`), then copied from the workspace into the dashboard file in Git.
+
+**Known limit:** the refresh runs as the job owner. Other viewers use their own permissions, so they do not share its cached results.
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -459,3 +518,8 @@ All three attempts are in `ops.quality_gate_results` (`p5_gate_results.png`). Ta
 - [Metric view YAML reference](https://docs.databricks.com/aws/en/uc-semantics/metric-views/yaml-reference)
 - [Table history and time travel](https://docs.databricks.com/aws/en/delta/history)
 - [is_account_group_member](https://docs.databricks.com/aws/en/sql/language-manual/functions/is_account_group_member)
+- [Named parameter markers](https://docs.databricks.com/aws/en/sql/user/queries/query-parameters)
+- [Dashboard parameters](https://docs.databricks.com/aws/en/dashboards/manage/filters/parameters)
+- [Share a dashboard, data permissions](https://docs.databricks.com/aws/en/dashboards/share/share)
+- [Dashboard task for jobs](https://docs.databricks.com/aws/en/jobs/dashboard)
+- [Dashboard catalog per target](https://docs.databricks.com/aws/en/dev-tools/bundles/examples)

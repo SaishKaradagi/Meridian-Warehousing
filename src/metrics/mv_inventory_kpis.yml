@@ -21,7 +21,7 @@ fields:
     comment: Day the stock was counted, once a week
     synonyms: [week, stock date, count date]
   - name: snapshot_month
-    expr: DATE_TRUNC('MONTH', snapshot_date)
+    expr: TRUNC(snapshot_date, 'MONTH')
     display_name: Snapshot month
     comment: First day of the month. Stock measures show the last snapshot of the month
     synonyms: [month]

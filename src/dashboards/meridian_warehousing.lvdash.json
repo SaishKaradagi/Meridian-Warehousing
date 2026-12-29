@@ -1,0 +1,1004 @@
+{
+  "datasets": [
+    {
+      "name": "kpis",
+      "displayName": "Inventory KPIs (metric view)",
+      "asset_name": "mv_inventory_kpis"
+    },
+    {
+      "name": "low_cover",
+      "displayName": "Items running low",
+      "queryLines": [
+        "SELECT snapshot_month,\n",
+        "       warehouse_state,\n",
+        "       warehouse_name,\n",
+        "       category,\n",
+        "       product_name,\n",
+        "       MEASURE(units_on_hand)                   AS units_on_hand,\n",
+        "       round(MEASURE(average_weekly_demand), 1) AS average_weekly_demand,\n",
+        "       round(MEASURE(weeks_of_cover), 1)        AS weeks_of_cover\n",
+        "FROM mv_inventory_kpis\n",
+        "GROUP BY ALL\n",
+        "HAVING MEASURE(weeks_of_cover) < :maximum_weeks_of_cover\n",
+        "ORDER BY snapshot_month DESC, weeks_of_cover, average_weekly_demand DESC\n"
+      ],
+      "parameters": [
+        {
+          "displayName": "Cover below",
+          "keyword": "maximum_weeks_of_cover",
+          "dataType": "DECIMAL",
+          "defaultSelection": {
+            "values": {
+              "dataType": "DECIMAL",
+              "values": [
+                {
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Inventory KPIs",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Meridian Warehousing\n",
+                "Inventory, demand and stock cover. Stock figures are **closing balances**: the last weekly count of the chosen period. You see only the warehouses you are entitled to."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_month",
+            "queries": [
+              {
+                "name": "filter_month_kpis",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "snapshot_month",
+                      "expression": "`snapshot_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_month_low_cover",
+                "query": {
+                  "datasetName": "low_cover",
+                  "fields": [
+                    {
+                      "name": "snapshot_month",
+                      "expression": "`snapshot_month`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "snapshot_month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_kpis"
+                  },
+                  {
+                    "fieldName": "snapshot_month",
+                    "displayName": "Month",
+                    "queryName": "filter_month_low_cover"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Month"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_state",
+            "queries": [
+              {
+                "name": "filter_state_kpis",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "warehouse_state",
+                      "expression": "`warehouse_state`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_state_low_cover",
+                "query": {
+                  "datasetName": "low_cover",
+                  "fields": [
+                    {
+                      "name": "warehouse_state",
+                      "expression": "`warehouse_state`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "warehouse_state",
+                    "displayName": "Warehouse state",
+                    "queryName": "filter_state_kpis"
+                  },
+                  {
+                    "fieldName": "warehouse_state",
+                    "displayName": "Warehouse state",
+                    "queryName": "filter_state_low_cover"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "State"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_category",
+            "queries": [
+              {
+                "name": "filter_category_kpis",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter_category_low_cover",
+                "query": {
+                  "datasetName": "low_cover",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_kpis"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category",
+                    "queryName": "filter_category_low_cover"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Category"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_units_on_hand",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "measure(units_on_hand)",
+                      "expression": "MEASURE(`units_on_hand`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(units_on_hand)",
+                  "displayName": "Units on hand",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units on hand",
+                "showDescription": true,
+                "description": "Closing balance"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_stock_value",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "measure(stock_value)",
+                      "expression": "MEASURE(`stock_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(stock_value)",
+                  "displayName": "Stock value",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stock value",
+                "showDescription": true,
+                "description": "Empty without the right to see costs"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_stock_out_rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "measure(stock_out_rate)",
+                      "expression": "MEASURE(`stock_out_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(stock_out_rate)",
+                  "displayName": "Stock-out rate",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Stock-out rate",
+                "showDescription": true,
+                "description": "Counted pairs with zero units"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_weeks_of_cover",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "measure(weeks_of_cover)",
+                      "expression": "MEASURE(`weeks_of_cover`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(weeks_of_cover)",
+                  "displayName": "Weeks of cover",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Weeks of cover",
+                "showDescription": true,
+                "description": "Closing stock / average weekly demand"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_slow_mover_share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "measure(slow_mover_share)",
+                      "expression": "MEASURE(`slow_mover_share`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(slow_mover_share)",
+                  "displayName": "Slow-mover share",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Slow-mover share",
+                "showDescription": true,
+                "description": "Stocked pairs above the slow-mover limit"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 6,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "counter_average_weekly_demand",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "measure(average_weekly_demand)",
+                      "expression": "MEASURE(`average_weekly_demand`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(average_weekly_demand)",
+                  "displayName": "Average weekly demand",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Average weekly demand",
+                "showDescription": true,
+                "description": "Units sold per week"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "trend_units",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "snapshot_month",
+                      "expression": "`snapshot_month`"
+                    },
+                    {
+                      "name": "measure(units_on_hand)",
+                      "expression": "MEASURE(`units_on_hand`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "snapshot_month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "measure(units_on_hand)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Units on hand",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units on hand by month",
+                "showDescription": true,
+                "description": "Closing balance of each month, not a sum of the weeks"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "trend_cover",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "snapshot_month",
+                      "expression": "`snapshot_month`"
+                    },
+                    {
+                      "name": "measure(weeks_of_cover)",
+                      "expression": "MEASURE(`weeks_of_cover`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "snapshot_month",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "measure(weeks_of_cover)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Weeks of cover",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 1
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Weeks of cover by month",
+                "showDescription": true,
+                "description": "Falls when demand grows faster than stock"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "units_by_state",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "warehouse_state",
+                      "expression": "`warehouse_state`"
+                    },
+                    {
+                      "name": "measure(units_on_hand)",
+                      "expression": "MEASURE(`units_on_hand`)"
+                    },
+                    {
+                      "name": "warehouse_name",
+                      "expression": "`warehouse_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "warehouse_state",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Warehouse state"
+                },
+                "y": {
+                  "fieldName": "measure(units_on_hand)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Units on hand",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 0
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "color": {
+                  "fieldName": "warehouse_name",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Warehouse"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Units on hand by state and warehouse",
+                "showDescription": true,
+                "description": "State is the row-filter dimension"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "parameter_cover",
+            "queries": [
+              {
+                "name": "cover_limit",
+                "query": {
+                  "datasetName": "low_cover",
+                  "parameters": [
+                    {
+                      "name": "maximum_weeks_of_cover",
+                      "keyword": "maximum_weeks_of_cover"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "maximum_weeks_of_cover",
+                    "queryName": "cover_limit"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Cover below"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "low_cover_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "low_cover",
+                  "fields": [
+                    {
+                      "name": "snapshot_month",
+                      "expression": "`snapshot_month`"
+                    },
+                    {
+                      "name": "warehouse_state",
+                      "expression": "`warehouse_state`"
+                    },
+                    {
+                      "name": "warehouse_name",
+                      "expression": "`warehouse_name`"
+                    },
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "product_name",
+                      "expression": "`product_name`"
+                    },
+                    {
+                      "name": "units_on_hand",
+                      "expression": "`units_on_hand`"
+                    },
+                    {
+                      "name": "average_weekly_demand",
+                      "expression": "`average_weekly_demand`"
+                    },
+                    {
+                      "name": "weeks_of_cover",
+                      "expression": "`weeks_of_cover`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "snapshot_month",
+                    "displayName": "Month"
+                  },
+                  {
+                    "fieldName": "warehouse_state",
+                    "displayName": "State"
+                  },
+                  {
+                    "fieldName": "warehouse_name",
+                    "displayName": "Warehouse"
+                  },
+                  {
+                    "fieldName": "category",
+                    "displayName": "Category"
+                  },
+                  {
+                    "fieldName": "product_name",
+                    "displayName": "Product"
+                  },
+                  {
+                    "fieldName": "units_on_hand",
+                    "displayName": "Units on hand"
+                  },
+                  {
+                    "fieldName": "average_weekly_demand",
+                    "displayName": "Average weekly demand"
+                  },
+                  {
+                    "fieldName": "weeks_of_cover",
+                    "displayName": "Weeks of cover"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Items running low",
+                "showDescription": true,
+                "description": "Items whose closing stock lasts fewer weeks than the parameter \"Cover below\""
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_definitions",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How the KPIs are defined\n",
+                "A pair is one item in one warehouse.\n",
+                "\n",
+                "- **Units on hand:** units counted at the last snapshot of the period. It adds up across warehouses and items, never across weeks.\n",
+                "- **Stock value:** closing units x the wholesale cost valid on the count date. Only readers with the right to see costs get a value.\n",
+                "- **Stock-out rate:** pairs with zero units / pairs that were counted, at the last snapshot.\n",
+                "- **Average weekly demand:** units sold in the period / weeks in the period.\n",
+                "- **Weeks of cover:** units on hand / average weekly demand.\n",
+                "- **Slow-mover share:** stocked pairs with more than 52 weeks of cover / stocked pairs, at the last snapshot."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 29,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "stock_out_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "measure(stock_out_rate)",
+                      "expression": "MEASURE(`stock_out_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Stock-out rate by category",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(stock_out_rate)",
+                  "format": {
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "exact"
+                    },
+                    "type": "number-percent"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    }
+  }
+}

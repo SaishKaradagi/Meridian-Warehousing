@@ -1,4 +1,4 @@
-# End-to-end job: security, landing, pipeline, metric view and visual prep, audit, quality gate.
+# End-to-end job: security, landing, pipeline, metric view and visual prep, audit, quality gate, dashboard.
 # At most two tasks run at the same time. Free Edition allows five
 resources:
   jobs:
@@ -71,3 +71,10 @@ resources:
             base_parameters:
               job_run_id: "{{job.run_id}}"
               repair_count: "{{job.repair_count}}"
+        # Last: the dashboard is refreshed only with data that passed the gate
+        - task_key: refresh_dashboard
+          depends_on:
+            - task_key: quality_gate
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.kpi_dashboard.id}
+            warehouse_id: ${var.warehouse_id}
