@@ -1,0 +1,33 @@
+# What we land and ingest. Bronze creates one streaming table per entry.
+# load: weekly = one file drop per snapshot week, once = first batch only
+entities:
+  - name: inventory
+    description: Weekly stock snapshot, one row per week, warehouse and item
+    load: weekly
+    date_column: inv_date_sk
+    date_window: snapshot_day
+    item_column: inv_item_sk
+    quantity_column: inv_quantity_on_hand
+    columns: [inv_date_sk, inv_item_sk, inv_warehouse_sk, inv_quantity_on_hand]
+
+  - name: catalog_sales
+    description: Catalog order lines, the demand source
+    load: weekly
+    date_column: cs_sold_date_sk
+    date_window: week_to_snapshot
+    item_column: cs_item_sk
+    quantity_column: cs_quantity
+    columns: [cs_sold_date_sk, cs_order_number, cs_item_sk, cs_warehouse_sk, cs_quantity]
+
+  - name: item
+    description: Item master with an effective date for each price version
+    load: once
+
+  - name: warehouse
+    description: Warehouse master
+    load: once
+
+  - name: date_dim
+    description: Calendar for the landed year
+    load: once
+    filter: d_year = 2002
