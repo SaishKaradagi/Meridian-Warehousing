@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 6 built in `dev`, evidence in progress. Next: Phase 7, operations dashboard.
+**Status:** Phase 6 complete. Next: Phase 7, operations dashboard.
 
 ## Environments
 
@@ -429,6 +429,7 @@ All three attempts are in `ops.quality_gate_results` (`p5_gate_results.png`). Ta
 | Price change history | Which prices changed, and what was sold per week under each price? | Star schema, point-in-time join | `category` | `changed_since` | `minimum_change_percent` |
 
 Values are passed as named parameter markers (`:category`), never pasted into the SQL. `src/queries/01_save_queries.py` creates or updates the queries, run by hand once per target.
+Evidence: `p6_query_kpis_by_warehouse.png`, `p6_query_items_running_low.png`, `p6_query_price_change_history.png`.
 
 ### KPI dashboard
 
@@ -441,7 +442,7 @@ Values are passed as named parameter markers (`:category`), never pasted into th
 | Monthly trend | Units on hand and weeks of cover |
 | Breakdown by the row-filter dimension | Units on hand by state and warehouse |
 | Chart drafted with AI | Stock-out rate by category |
-| Detail table | Items running low |
+| Detail table | Items running low (`p6_dashboard_detail.png`) |
 | Text box | KPI definitions |
 
 ### Decisions
