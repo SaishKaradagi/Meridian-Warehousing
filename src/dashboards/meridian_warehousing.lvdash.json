@@ -14,9 +14,9 @@
         "       warehouse_name,\n",
         "       category,\n",
         "       product_name,\n",
-        "       MEASURE(units_on_hand)         AS units_on_hand,\n",
-        "       MEASURE(average_weekly_demand) AS average_weekly_demand,\n",
-        "       MEASURE(weeks_of_cover)        AS weeks_of_cover\n",
+        "       MEASURE(units_on_hand)                   AS units_on_hand,\n",
+        "       round(MEASURE(average_weekly_demand), 1) AS average_weekly_demand,\n",
+        "       round(MEASURE(weeks_of_cover), 1)        AS weeks_of_cover\n",
         "FROM mv_inventory_kpis\n",
         "GROUP BY ALL\n",
         "HAVING MEASURE(weeks_of_cover) < :maximum_weeks_of_cover\n",
@@ -24,7 +24,7 @@
       ],
       "parameters": [
         {
-          "displayName": "Fewer weeks of cover than",
+          "displayName": "Cover below",
           "keyword": "maximum_weeks_of_cover",
           "dataType": "DECIMAL",
           "defaultSelection": {
@@ -45,7 +45,6 @@
     {
       "name": "overview",
       "displayName": "Inventory KPIs",
-      "pageType": "PAGE_TYPE_CANVAS",
       "layout": [
         {
           "widget": {
@@ -60,7 +59,7 @@
           "position": {
             "x": 0,
             "y": 0,
-            "width": 6,
+            "width": 12,
             "height": 2
           }
         },
@@ -121,7 +120,7 @@
           "position": {
             "x": 0,
             "y": 2,
-            "width": 2,
+            "width": 4,
             "height": 1
           }
         },
@@ -175,14 +174,14 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Warehouse state"
+                "title": "State"
               }
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 2,
-            "width": 2,
+            "width": 4,
             "height": 1
           }
         },
@@ -241,9 +240,9 @@
             }
           },
           "position": {
-            "x": 4,
+            "x": 8,
             "y": 2,
-            "width": 2,
+            "width": 4,
             "height": 1
           }
         },
@@ -293,7 +292,7 @@
           "position": {
             "x": 0,
             "y": 3,
-            "width": 2,
+            "width": 4,
             "height": 3
           }
         },
@@ -342,9 +341,9 @@
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 3,
-            "width": 2,
+            "width": 4,
             "height": 3
           }
         },
@@ -391,9 +390,9 @@
             }
           },
           "position": {
-            "x": 4,
+            "x": 8,
             "y": 3,
-            "width": 2,
+            "width": 4,
             "height": 3
           }
         },
@@ -443,7 +442,7 @@
           "position": {
             "x": 0,
             "y": 6,
-            "width": 2,
+            "width": 4,
             "height": 3
           }
         },
@@ -490,9 +489,9 @@
             }
           },
           "position": {
-            "x": 2,
+            "x": 4,
             "y": 6,
-            "width": 2,
+            "width": 4,
             "height": 3
           }
         },
@@ -540,9 +539,9 @@
             }
           },
           "position": {
-            "x": 4,
+            "x": 8,
             "y": 6,
-            "width": 2,
+            "width": 4,
             "height": 3
           }
         },
@@ -609,7 +608,7 @@
           "position": {
             "x": 0,
             "y": 9,
-            "width": 3,
+            "width": 6,
             "height": 6
           }
         },
@@ -674,9 +673,9 @@
             }
           },
           "position": {
-            "x": 3,
+            "x": 6,
             "y": 9,
-            "width": 3,
+            "width": 6,
             "height": 6
           }
         },
@@ -754,7 +753,7 @@
           "position": {
             "x": 0,
             "y": 15,
-            "width": 3,
+            "width": 6,
             "height": 6
           }
         },
@@ -789,14 +788,14 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Fewer weeks of cover than (parameter)"
+                "title": "Cover below"
               }
             }
           },
           "position": {
             "x": 0,
             "y": 21,
-            "width": 2,
+            "width": 4,
             "height": 1
           }
         },
@@ -847,122 +846,56 @@
               }
             ],
             "spec": {
-              "version": 1,
+              "version": 2,
               "widgetType": "table",
               "encodings": {
                 "columns": [
                   {
                     "fieldName": "snapshot_month",
-                    "displayName": "Month",
-                    "title": "Month",
-                    "type": "date",
-                    "displayAs": "datetime",
-                    "visible": true,
-                    "order": 0,
-                    "alignContent": "left",
-                    "allowSearch": false,
-                    "dateTimeFormat": "MMM YYYY"
+                    "displayName": "Month"
                   },
                   {
                     "fieldName": "warehouse_state",
-                    "displayName": "State",
-                    "title": "State",
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "order": 1,
-                    "alignContent": "left",
-                    "allowSearch": true
+                    "displayName": "State"
                   },
                   {
                     "fieldName": "warehouse_name",
-                    "displayName": "Warehouse",
-                    "title": "Warehouse",
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "order": 2,
-                    "alignContent": "left",
-                    "allowSearch": true
+                    "displayName": "Warehouse"
                   },
                   {
                     "fieldName": "category",
-                    "displayName": "Category",
-                    "title": "Category",
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "order": 3,
-                    "alignContent": "left",
-                    "allowSearch": true
+                    "displayName": "Category"
                   },
                   {
                     "fieldName": "product_name",
-                    "displayName": "Product",
-                    "title": "Product",
-                    "type": "string",
-                    "displayAs": "string",
-                    "visible": true,
-                    "order": 4,
-                    "alignContent": "left",
-                    "allowSearch": true
+                    "displayName": "Product"
                   },
                   {
                     "fieldName": "units_on_hand",
-                    "displayName": "Units on hand",
-                    "title": "Units on hand",
-                    "type": "integer",
-                    "displayAs": "number",
-                    "visible": true,
-                    "order": 5,
-                    "alignContent": "right",
-                    "allowSearch": false,
-                    "numberFormat": "0,0"
+                    "displayName": "Units on hand"
                   },
                   {
                     "fieldName": "average_weekly_demand",
-                    "displayName": "Average weekly demand",
-                    "title": "Average weekly demand",
-                    "type": "float",
-                    "displayAs": "number",
-                    "visible": true,
-                    "order": 6,
-                    "alignContent": "right",
-                    "allowSearch": false,
-                    "numberFormat": "0.0"
+                    "displayName": "Average weekly demand"
                   },
                   {
                     "fieldName": "weeks_of_cover",
-                    "displayName": "Weeks of cover",
-                    "title": "Weeks of cover",
-                    "type": "float",
-                    "displayAs": "number",
-                    "visible": true,
-                    "order": 7,
-                    "alignContent": "right",
-                    "allowSearch": false,
-                    "numberFormat": "0.0"
+                    "displayName": "Weeks of cover"
                   }
                 ]
               },
-              "invisibleColumns": [],
-              "allowHTMLByDefault": false,
-              "itemsPerPage": 25,
-              "paginationSize": "default",
-              "condensed": true,
-              "withRowNumber": false,
               "frame": {
                 "showTitle": true,
                 "title": "Items running low",
                 "showDescription": true,
-                "description": "Items whose closing stock lasts fewer weeks than the parameter above"
+                "description": "Items whose closing stock lasts fewer weeks than the parameter \"Cover below\""
               }
             }
           },
           "position": {
             "x": 0,
             "y": 22,
-            "width": 6,
+            "width": 12,
             "height": 7
           }
         },
@@ -986,11 +919,81 @@
           "position": {
             "x": 0,
             "y": 29,
-            "width": 6,
+            "width": 12,
             "height": 5
           }
+        },
+        {
+          "widget": {
+            "name": "stock_out_by_category",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpis",
+                  "fields": [
+                    {
+                      "name": "category",
+                      "expression": "`category`"
+                    },
+                    {
+                      "name": "measure(stock_out_rate)",
+                      "expression": "MEASURE(`stock_out_rate`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Stock-out rate by category",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "category",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "measure(stock_out_rate)",
+                  "format": {
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "exact"
+                    },
+                    "type": "number-percent"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
         }
-      ]
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {

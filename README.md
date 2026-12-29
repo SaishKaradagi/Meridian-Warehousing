@@ -436,10 +436,11 @@ Values are passed as named parameter markers (`:category`), never pasted into th
 |---|---|
 | Main dataset | Metric view `gold.mv_inventory_kpis` |
 | Filters | Month, warehouse state, category |
-| Parameter | Fewer weeks of cover than, default 2 |
+| Parameter | Cover below (weeks), default 2 |
 | Counters | Units on hand, stock value, stock-out rate, weeks of cover, slow-mover share, average weekly demand |
 | Monthly trend | Units on hand and weeks of cover |
 | Breakdown by the row-filter dimension | Units on hand by state and warehouse |
+| Chart drafted with AI | Stock-out rate by category |
 | Detail table | Items running low |
 | Text box | KPI definitions |
 
@@ -452,6 +453,24 @@ Values are passed as named parameter markers (`:category`), never pasted into th
 | Metric view selected directly as dataset | A `SELECT` with grouped values | The dashboard asks the metric view again for every chart and filter, so closing balances and ratios stay correct. Grouped values cannot be added up again |
 | The parameter works in the detail query, filters work on fields | Parameters everywhere | The limit applies to a ratio after grouping, which a field filter cannot do before the rows are returned |
 | Queries created by a notebook | Bundle resource | Bundles have no resource type for saved queries |
+
+### Restricted access test
+
+Same published dashboard, same user, before and after leaving `t08_admins`. The entitlement is warehouse 1.
+
+| KPI | In `t08_admins` | Entitled to warehouse 1 |
+|---|---|---|
+| Units on hand | 2,369,930 | 481,161 |
+| Stock-out rate | 0.15% | 0.32% |
+| Weeks of cover | 44.4 | 44.3 |
+| Slow-mover share | 47.7% | 49.1% |
+| Average weekly demand | 53,426 | 10,856 |
+| Stock value | Empty | Empty |
+| States | GA, KY, TN | TN |
+
+Evidence: `p6_dashboard_admin.png`, `p6_dashboard_restricted.png`, `p6_dashboard_restricted_state.png`. The admin numbers equal hand-written SQL (`p6_dashboard_matches.png`).
+
+**Chart drafted with AI:** "Bar chart of stock-out rate by category". The draft used the right measure but listed categories by name. It was corrected to sort by the highest rate (`p6_ai_chart_draft.png`, `p6_ai_chart_corrected.png`), then copied from the workspace into the dashboard file in Git.
 
 **Known limit:** the refresh runs as the job owner. Other viewers use their own permissions, so they do not share its cached results.
 
