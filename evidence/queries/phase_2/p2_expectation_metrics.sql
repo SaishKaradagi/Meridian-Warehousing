@@ -1,5 +1,5 @@
 -- Proves: the pipeline measures every quality rule on each update
--- Expect: failed records for item_key_present, quantity_not_negative, unique_key and quantity_counted
+-- Expect: 22 rules, the ones with failed records first
 WITH events AS (
   SELECT origin.update_id, timestamp,
          explode(from_json(details:flow_progress:data_quality:expectations,
@@ -14,4 +14,4 @@ SELECT split_part(e.dataset, '.', -1)  AS silver_table,
 FROM events
 WHERE update_id = (SELECT max_by(update_id, timestamp) FROM events)
 GROUP BY ALL
-ORDER BY silver_table, rule;
+ORDER BY failed DESC, silver_table, rule;

@@ -1,4 +1,4 @@
-# End-to-end job. Governance, metric view, visual data prep and quality gate join in later phases.
+# End-to-end job. Governance, metric view and quality gate join in later phases.
 resources:
   jobs:
     meridian_job:
@@ -25,3 +25,9 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.meridian_pipeline.id}
             full_refresh: false
+        # Lakeflow Designer canvas. It reads the job parameter "catalog"
+        - task_key: visual_data_prep
+          depends_on:
+            - task_key: run_pipeline
+          notebook_task:
+            notebook_path: ../src/designer/vdp_zero_stock_items.designer.ipynb

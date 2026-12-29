@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Silver complete in `dev`. Next: the visual data prep, which completes Phase 2.
+**Status:** Phase 2 complete in `dev`. Next: Phase 3, Gold and metric view.
 
 ## Environments
 
@@ -31,6 +31,7 @@ databricks bundle deploy -t dev
 | Expectations | `config/quality_rules.yml`, applied in `src/pipeline/silver/` | `meridian_t08_pipeline`, expectations of each Silver table |
 | Quarantine | `src/pipeline/ops/quarantine.py` | `ops.quarantine` |
 | SCD Type 2 (AUTO CDC) | `src/pipeline/silver/item_history.py` | `silver.items` |
+| Visual data prep | `src/designer/vdp_zero_stock_items.designer.ipynb` | `gold.vdp_zero_stock_items`, job task `visual_data_prep` |
 | Declarative pipeline | `resources/pipeline.yml` | Jobs & Pipelines, `meridian_t08_pipeline` |
 | Orchestration | `resources/job.yml` | Jobs & Pipelines, `meridian_t08_job` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
@@ -170,6 +171,32 @@ databricks bundle run meridian_job -t dev --params batch_number=4    # land a ch
 - 199 items have three price versions. The simulator changes 200, but one of them has no price in the source.
 
 Checks are in `tests/phase_2_silver_checks.sql`.
+
+## Visual data prep
+
+**Question:** which items are at zero stock in the latest snapshot of each warehouse?
+
+Built in Lakeflow Designer, versioned in `src/designer/` and run by the job task `visual_data_prep`.
+
+| Step | Operator | Purpose |
+|---|---|---|
+| `stock`, `stock_for_latest_date`, `warehouses`, `items` | Source | Read Silver |
+| `latest_snapshot` | Aggregate | Latest date per warehouse |
+| `latest_stock` | Join | Keep only the stock rows of that date |
+| `add_warehouse`, `add_item` | Join | Add warehouse name and state, product name and category |
+| `zero_stock_only` | Filter | Quantity is zero, and the item version is current |
+| `final_columns`, `sort_rows` | Select, Sort | Final layout |
+| `save_to_gold` | Output | Replace `gold.vdp_zero_stock_items` |
+
+| Decision | Options considered | Reason for the choice |
+|---|---|---|
+| The parameter is the catalog | A stock threshold | One canvas serves dev and prod, and the job passes the value |
+| Latest date per warehouse | One latest date for all | A warehouse that reports late still shows its own last count |
+| Replace the table on each run | Append | The question is about the latest state only |
+
+**Generated code:** Designer writes one cell per operator. The filter becomes `quantity_on_hand = 0 AND __END_AT IS NULL`, and the output catalog is read from the job parameter at run time.
+
+**Result in `dev`:** 4 items: two in warehouse 3, one in warehouse 4 and one in warehouse 5. A separate SQL query over Silver returns the same rows.
 
 ### Quota engineering
 
