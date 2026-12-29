@@ -1,9 +1,21 @@
-# End-to-end job. The quality gate joins in Phase 5.
+# End-to-end job: security, landing, pipeline, metric view and visual prep, audit, quality gate.
+# At most two tasks run at the same time. Free Edition allows five
 resources:
   jobs:
     meridian_job:
       name: meridian_t08_job
+      description: Lands one weekly batch and refreshes every layer. Stops when a quality check fails
       max_concurrent_runs: 1
+      timeout_seconds: 3600       # A stuck run must not use up the daily quota
+      # One batch is one week, so the job runs once a week. Paused in dev, active in prod
+      schedule:
+        quartz_cron_expression: ${var.schedule_cron}
+        timezone_id: ${var.schedule_timezone}
+        pause_status: ${var.schedule_status}
+      # The address comes from the login that deploys, so it is never written in the repository
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
       parameters:
         - name: catalog
           default: ${var.catalog}
@@ -48,3 +60,13 @@ resources:
             - task_key: visual_data_prep
           notebook_task:
             notebook_path: ../src/governance/02_protect_and_audit.py
+        - task_key: quality_gate
+          depends_on:
+            - task_key: protect_and_audit
+          max_retries: 0
+          disable_auto_optimization: true   # No automatic retry: the same data fails again
+          notebook_task:
+            notebook_path: ../src/quality/01_quality_gate.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              repair_count: "{{job.repair_count}}"

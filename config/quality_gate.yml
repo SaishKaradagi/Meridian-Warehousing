@@ -1,0 +1,2 @@
+# Limits of the data quality gate. The checks themselves are in src/quality/checks.py
+max_quarantine_percent: 5         # Rejected share of all landed fact rows. The simulator adds about 1.2%
