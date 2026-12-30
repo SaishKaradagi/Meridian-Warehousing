@@ -35,6 +35,10 @@ jobs:
           HOST: ${{ secrets.DATABRICKS_HOST }}
           TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: |
+          if [ -z "$HOST" ] || [ -z "$TOKEN" ]; then
+            echo "::error::Add the secrets DATABRICKS_HOST and DATABRICKS_TOKEN to the environment production"
+            exit 1
+          fi
           umask 077
           printf '[meridian]\nhost = %s\ntoken = %s\n' "$HOST" "$TOKEN" > ~/.databrickscfg
       - run: python3 scripts/deploy.py prod
