@@ -3,14 +3,14 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 9, Power BI: complete. CI/CD (extra): complete. Phase 10, production run: in progress.
+**Status:** all phases complete. The scheduled production run succeeded and the schedule is paused again. CI/CD was added as an extra.
 
 ## Environments
 
 | Target | Catalog | Schedules | Deploys from |
 |---|---|---|---|
 | `dev` | `meridian_t08_dev` | Paused | Any phase branch |
-| `prod` | `meridian_t08` | Paused until the production run in Phase 10 | `main` only |
+| `prod` | `meridian_t08` | Paused. Active only for the production run in Phase 10 | `main` only |
 
 Both catalogs hold the schemas `landing`, `bronze`, `silver`, `gold`, `gov` and `ops`, and the managed volume `landing.raw_files`.
 
@@ -419,7 +419,7 @@ All three attempts are in `ops.quality_gate_results` (`p5_gate_results.png`). Ta
 | Stock value is not compared | Compare it like the units | The job owner is outside `t08_pii_readers`, so the mask returns an empty value. The metric view tests compare it |
 | No automatic retry on the gate | Serverless default retries | The same data gives the same answer. A retry only costs quota and delays the email |
 | Weekly schedule, Monday 06:00 | Daily | One batch is one week |
-| `prod` schedule paused until Phase 10 | Active from Phase 5 | Phase 10 of the brief activates it for one scheduled run and then pauses it. Until then `dev` and `prod` share one daily quota |
+| `prod` schedule paused, active only for the production run | Active from Phase 5 | Phase 10 of the brief activates it for one scheduled run and then pauses it. `dev` and `prod` share one daily quota |
 | Notification address taken from the deploying login | Address in the repository | No personal data in Git |
 | One hour limit on the run | No limit | A stuck run would use the daily quota |
 
@@ -563,7 +563,7 @@ Evidence: `p8_test_1_kpi.png` to `p8_test_6_restricted.png`, `p8_benchmark.png`,
 | "Out of stock" is a reusable filter | An instruction in text | Databricks recommends SQL definitions over text for business terms |
 | `genie_agents` resource | `genie_spaces` | It is the current name and format, and the definition is readable YAML |
 
-**Deployment order:** Databricks refuses an agent whose tables do not exist. In a new catalog, deploy the rest, run the job once, then deploy everything. `prod` holds no data before Phase 10, so its agent is created there:
+**Deployment order:** Databricks refuses an agent whose tables do not exist. In a new catalog, deploy the rest, run the job once, then deploy everything. `prod` got its agent with the first release after the history was loaded. `scripts/deploy.py` does this automatically. By hand:
 
 ```
 databricks bundle run meridian_job -t prod
@@ -661,12 +661,35 @@ Evidence: `p5b_checks.png`, `p5b_approval.png`, `p5b_release.png`.
 | Weeks | Loaded by | Why |
 |---|---|---|
 | 1 to 11 | Runs started by hand: ten landing runs, then one full job run | History. One batch is one week, so the weekly schedule would need 11 weeks to catch up |
-| 12 | The schedule | The unattended run that the brief asks for |
+| 12 | The schedule, 30 December at 15:15 | The unattended run that the brief asks for. It succeeded in 4 minutes 44 seconds |
 | 13 | The live demonstration | A run with new data in front of the audience |
 
 After week 11, every week in `prod` has the same rows and units as in `dev`, all 22 quality checks passed, and no sensitive column is readable without a mask.
 
 The schedule is switched by a release started by hand (GitHub, Actions, Release to prod, Run workflow). It asks for the status and, if needed, another start time. The repository keeps the default: Monday 06:00, paused.
+
+After the scheduled run `prod` holds 12 weeks of 5,000 stock rows, the last count is 19 December 2002 and no quality check failed. The next release paused the schedule and restored the weekly time.
+
+Evidence: `p10_schedule_active.png`, `p10_scheduled_run.png` (launched by scheduler), `p10_prod_weeks.png`, `p10_schedule_paused.png`.
+
+## Evidence pack
+
+All screenshots are in `evidence/`, named by phase. The query behind each result is in `evidence/queries/`.
+
+| Phase | Shows | Files |
+|---|---|---|
+| 0 | Catalog, groups, source profile, warehouse states, readable system tables, clean validate | `p0_catalog_schemas_volume.png`, `p0_groups.png`, `p0_source_profile.png`, `p0_profile_item.png`, `p0_warehouse_states.png`, `p0_system_tables.png`, `p0_bundle_validate.png` |
+| 1 | Three batches in the volume, only new files per update, lineage columns, bad rows kept, table history | `p1_volume_batches.png`, `p1_pipeline_graph.png`, `p1_rows_per_update.png`, `p1_lineage_columns.png`, `p1_bad_rows_kept.png`, `p1_time_travel.png` |
+| 2 | Expectations, quarantine, Bronze equals Silver plus quarantine, unique keys, SCD Type 2 | `p2_pipeline_graph.png`, `p2_expectation_metrics.png`, `p2_quarantine_reasons.png`, `p2_reconciliation.png`, `p2_unique_keys.png`, `p2_scd2_versions.png` |
+| 2 | Visual data prep: canvas, parameter, generated code, output, job run | `p2_vdp_canvas.png`, `p2_vdp_parameter.png`, `p2_vdp_code.png`, `p2_vdp_output.png`, `p2_job_vdp.png` |
+| 3 | Star schema, point-in-time join, metric view and its reconciliation | `p3_pipeline_graph.png`, `p3_star_schema.png`, `p3_point_in_time.png`, `p3_metric_view.png`, `p3_metric_view_reconciliation.png`, `p3_monthly_kpis.png`, `p3_job_run.png` |
+| 4 | Tags, audit, unfiltered refresh, tag-driven policy. Access tests: see [Access tests](#access-tests) | `p4_governed_tags.png`, `p4_tag_assignments.png`, `p4_sensitive_audit.png`, `p4_not_silently_filtered.png`, `p4_abac_policy.png` |
+| 5 | Deployment, gate, failure and repair | See [Orchestration](#orchestration) |
+| 6 | Queries, KPI dashboard, restricted access | See [Serving](#serving) |
+| 7 | Operations dashboard and alert | See [Operations](#operations) |
+| 8 | Agent, benchmark and six tests, among them the follow-up, ambiguous, out-of-scope and sensitive questions | `p8_test_2_follow_up.png`, `p8_test_3_ambiguous.png`, `p8_test_4_out_of_scope.png`, `p8_test_5_sensitive.png`. The others: see [Genie Agent](#genie-agent) |
+| 9 | Power BI report, reconciliation, restricted refresh | See [Power BI](#power-bi) |
+| 10 | Scheduled run | See [Production run](#production-run) |
 
 ## Platform checks
 
