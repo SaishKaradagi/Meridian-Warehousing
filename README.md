@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 9, Power BI: complete. CI/CD (extra): complete. Next: Phase 10, production run.
+**Status:** Phase 9, Power BI: complete. CI/CD (extra): complete. Phase 10, production run: in progress.
 
 ## Environments
 
@@ -655,6 +655,18 @@ The same commands work on a laptop, for example `python scripts/deploy.py dev`.
 The first release stopped at the sign-in and changed nothing in prod. After the secrets were corrected, the second attempt deployed. The token is revoked when the project ends.
 
 Evidence: `p5b_checks.png`, `p5b_approval.png`, `p5b_release.png`.
+
+## Production run
+
+| Weeks | Loaded by | Why |
+|---|---|---|
+| 1 to 11 | Runs started by hand: ten landing runs, then one full job run | History. One batch is one week, so the weekly schedule would need 11 weeks to catch up |
+| 12 | The schedule | The unattended run that the brief asks for |
+| 13 | The live demonstration | A run with new data in front of the audience |
+
+After week 11, every week in `prod` has the same rows and units as in `dev`, all 22 quality checks passed, and no sensitive column is readable without a mask.
+
+The schedule is switched by a release started by hand (GitHub, Actions, Release to prod, Run workflow). It asks for the status and, if needed, another start time. The repository keeps the default: Monday 06:00, paused.
 
 ## Platform checks
 
