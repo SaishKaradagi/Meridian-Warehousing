@@ -25,7 +25,7 @@ def hide(text):
 
 def stop_on_error(result):
     if result.returncode != 0:
-        sys.exit(hide(result.stderr + result.stdout))
+        sys.exit(hide(result.stderr or result.stdout))
 
 
 def main(target, dry_run=False):

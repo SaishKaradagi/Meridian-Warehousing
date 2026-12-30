@@ -6,6 +6,15 @@ on:
     branches: [main]
     paths-ignore: ["**.md", "evidence/**", "src/power_bi/**"]   # Nothing to deploy
   workflow_dispatch:
+    inputs:
+      schedule_status:
+        description: Weekly schedule of the job and the alert
+        type: choice
+        options: [PAUSED, UNPAUSED]
+        default: PAUSED
+      schedule_cron:
+        description: Other start time of the job for this release, as a Quartz cron. Empty keeps the weekly time
+        type: string
 
 permissions:
   contents: read
@@ -35,9 +44,21 @@ jobs:
           HOST: ${{ secrets.DATABRICKS_HOST }}
           TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: |
+          if [ -z "$HOST" ] || [ -z "$TOKEN" ]; then
+            echo "::error::Add the secrets DATABRICKS_HOST and DATABRICKS_TOKEN to the environment production"
+            exit 1
+          fi
           umask 077
           printf '[meridian]\nhost = %s\ntoken = %s\n' "$HOST" "$TOKEN" > ~/.databrickscfg
-      - run: python3 scripts/deploy.py prod
+      # A release started by hand may change the schedule. Every other release uses databricks.yml
+      - name: Deploy
+        env:
+          STATUS: ${{ inputs.schedule_status }}
+          CRON: ${{ inputs.schedule_cron }}
+        run: |
+          if [ -n "$STATUS" ]; then export BUNDLE_VAR_schedule_status="$STATUS"; fi
+          if [ -n "$CRON" ]; then export BUNDLE_VAR_schedule_cron="$CRON"; fi
+          python3 scripts/deploy.py prod
       - name: Remove the sign-in profile
         if: always()
         run: rm -f ~/.databrickscfg
