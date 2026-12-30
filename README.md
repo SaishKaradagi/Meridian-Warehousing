@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 9, Power BI: built and reconciled, evidence in progress. Next: Phase 10, production run.
+**Status:** Phase 9, Power BI: complete. Next: Phase 10, production run.
 
 ## Environments
 
@@ -602,7 +602,24 @@ All five readable KPIs equal the metric view for October, November and December.
 
 ### Restricted refresh
 
-To be run.
+Same report, same user, refreshed before and after leaving `t08_admins`. The entitlement is warehouse 1.
+
+| Value | In `t08_admins` | Entitled to warehouse 1 |
+|---|---|---|
+| Units on hand | 2,369,930 | 481,161 |
+| Weeks of cover | 44.4 | 44.3 |
+| Average weekly demand | 53,426 | 10,856 |
+| Stock-out rate | 0.15% | 0.32% |
+| Slow-mover share | 47.7% | 49.1% |
+| States | TN, GA, KY | TN |
+| Stock rows loaded | 65,000 | 13,000 |
+| Stock values readable | 0 | 0 |
+| Exact costs readable | 0 | 0 |
+| Largest difference to the metric view | 0.000000 | 0.000000 |
+
+Both columns are masked because the user is outside `t08_pii_readers` in both runs. The purchase cost arrives rounded to the nearest 10 and the stock value arrives empty.
+
+Evidence: `p9_report_admin.png`, `p9_reconciliation.png`, `p9_report_restricted.png`, `p9_checks_restricted.png`, `p9_no_credentials.png`.
 
 **Security limit of Import:** Unity Catalog applies the row filter and masks during the refresh, for the person who refreshes. The imported copy then has no filter of its own. So a refreshed file must not be shared with people who have fewer rights. Each person refreshes their own copy.
 
