@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 9, Power BI: complete. CI/CD (extra): built, first release pending. Next: Phase 10, production run.
+**Status:** Phase 9, Power BI: complete. CI/CD (extra): complete. Next: Phase 10, production run.
 
 ## Environments
 
@@ -652,7 +652,9 @@ The same commands work on a laptop, for example `python scripts/deploy.py dev`.
 | Actions pinned to a commit | Version tags | A tag can be moved to other code later |
 | Deploy only, never run the job | Run the job after each deployment | The schedule decides when a week is loaded. A run would land an extra batch |
 
-The token is revoked when the project ends. A deployment without a valid token fails and changes nothing.
+The first release stopped at the sign-in and changed nothing in prod. After the secrets were corrected, the second attempt deployed. The token is revoked when the project ends.
+
+Evidence: `p5b_checks.png`, `p5b_approval.png`, `p5b_release.png`.
 
 ## Platform checks
 
