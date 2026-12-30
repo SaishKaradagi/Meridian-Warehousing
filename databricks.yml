@@ -43,6 +43,10 @@ sync:
     - src/power_bi/**                # Opened in Power BI Desktop, not used by Databricks
     - project-context/**
     - evidence/**
+    - .github/**                     # CI/CD, not used by Databricks
+    - scripts/**
+    - tests/**
+    - requirements-ci.txt
 
 # Development mode prefixes resource names. Schemas must keep the names the brief sets.
 experimental:
