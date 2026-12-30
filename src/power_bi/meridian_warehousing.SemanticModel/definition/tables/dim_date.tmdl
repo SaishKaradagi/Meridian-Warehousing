@@ -1,0 +1,47 @@
+/// Calendar, imported from Gold
+table dim_date
+	lineageTag: e4846c51-40b6-5203-b150-d883a0114af6
+	dataCategory: Time
+
+	column Month = FORMAT(dim_date[month_start], "mmm yyyy")
+		dataType: string
+		lineageTag: 577c8efd-03fd-574f-ae7f-c51e96abef3b
+		summarizeBy: none
+		sortByColumn: month_start
+
+	/// Days of the months that have a stock count. Used by the date slicer
+	column 'Stock date' =
+			VAR first_day = EOMONTH(MIN(fct_inventory_snapshot[snapshot_date]), -1) + 1
+			VAR last_day = EOMONTH(MAX(fct_inventory_snapshot[snapshot_date]), 0)
+			RETURN IF(dim_date[calendar_date] >= first_day && dim_date[calendar_date] <= last_day, dim_date[calendar_date])
+		dataType: dateTime
+		formatString: dd MMM yyyy
+		lineageTag: 54a19d5f-69db-5231-9eae-c9e2f249fd42
+		summarizeBy: none
+
+	column calendar_date
+		dataType: dateTime
+		isKey
+		formatString: dd MMM yyyy
+		lineageTag: 1a8bee2c-0599-5d0a-8dea-049c8920cc32
+		summarizeBy: none
+		sourceColumn: calendar_date
+
+	column month_start
+		dataType: dateTime
+		formatString: dd MMM yyyy
+		lineageTag: 6a692583-ebf4-5f08-8a79-468189552200
+		summarizeBy: none
+		sourceColumn: month_start
+
+	partition dim_date = m
+		mode: import
+		source =
+				let
+				    Source = DatabricksMultiCloud.Catalogs(ServerHostname, HttpPath, [Catalog = CatalogName, Database = null, EnableAutomaticProxyDiscovery = null]),
+				    Catalog = Source{[Name = CatalogName, Kind = "Database"]}[Data],
+				    Gold = Catalog{[Name = "gold", Kind = "Schema"]}[Data],
+				    Rows = Gold{[Name = "dim_date"]}[Data],
+				    Columns = Table.SelectColumns(Rows, {"calendar_date", "month_start"})
+				in
+				    Columns

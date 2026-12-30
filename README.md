@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 8 complete. Next: Phase 9, Power BI.
+**Status:** Phase 9, Power BI: complete. Next: Phase 10, production run.
 
 ## Environments
 
@@ -49,6 +49,7 @@ databricks bundle deploy -t dev
 | Operations dashboard | `src/dashboards/operations.lvdash.json` | Dashboards, `Meridian Warehousing Operations` |
 | Alert on a failed run (stretch) | `resources/alerts.yml` | Alerts, `Meridian Warehousing latest run failed` |
 | Genie Agent, benchmarks | `resources/genie_agent.yml` | Genie Agents, `Meridian Warehousing Genie` |
+| Power BI report | `src/power_bi/`, a text project (PBIP) | Power BI Desktop, imported from `gold` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
@@ -568,6 +569,60 @@ databricks bundle run meridian_job -t prod
 databricks bundle deploy -t prod
 ```
 
+## Power BI
+
+The report is a Power BI project (PBIP): the model and the report are text files in `src/power_bi/`, so every measure is readable in Git.
+
+```
+python src/power_bi/prepare_report.py <folder outside the repository>
+```
+
+The command copies the project, fills in the server hostname and HTTP path, and prints the file to open. Git holds placeholders only.
+
+| Page | Content |
+|---|---|
+| Stock overview | Date slicer, 6 KPI cards, monthly trends of units, weekly demand and weeks of cover, units by warehouse state, warehouses compared |
+| Checks | Each KPI next to the metric view, rows and warehouses loaded, readable stock values and costs |
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| Import | DirectQuery | One 2X-Small warehouse also serves the dashboards, Genie and the job. Import reads about 96,000 rows once per refresh. DirectQuery sends a query for every visual and click. Data changes once a week, so live queries add nothing |
+| OAuth sign-in | Personal access token | There is no secret to store, leak or revoke. Power BI keeps the sign-in on the computer, outside the report |
+| KPIs rebuilt in DAX and checked against the metric view | Metric view published as a semantic model | The Databricks connector cannot call `MEASURE()` from a visual. Publishing needs the Power BI service, a work account and more columns in the metric view |
+| Import the star schema | Import grouped KPI values | Closing balances and ratios cannot be added up again when the date or state changes |
+| Stock value shows "Hidden" when the mask returns NULL | Power BI default "(Blank)" | The reader sees that access is missing, not data. The `Stock value` measure itself stays blank |
+| Captions are DAX measures | Typed text | They follow the date slicer and the rows the user may read, for example "-35% from Oct to Dec" |
+| Text project in Git | `.pbix` in Git | An imported `.pbix` holds data and the workspace address |
+
+### Reconciliation
+
+All five readable KPIs equal the metric view for October, November and December. The largest difference is 0.000000. The totals equal the AI/BI dashboard: 2,369,930 units and 44.4 weeks of cover.
+
+### Restricted refresh
+
+Same report, same user, refreshed before and after leaving `t08_admins`. The entitlement is warehouse 1.
+
+| Value | In `t08_admins` | Entitled to warehouse 1 |
+|---|---|---|
+| Units on hand | 2,369,930 | 481,161 |
+| Weeks of cover | 44.4 | 44.3 |
+| Average weekly demand | 53,426 | 10,856 |
+| Stock-out rate | 0.15% | 0.32% |
+| Slow-mover share | 47.7% | 49.1% |
+| States | TN, GA, KY | TN |
+| Stock rows loaded | 65,000 | 13,000 |
+| Stock values readable | 0 | 0 |
+| Exact costs readable | 0 | 0 |
+| Largest difference to the metric view | 0.000000 | 0.000000 |
+
+Both columns are masked because the user is outside `t08_pii_readers` in both runs. The purchase cost arrives rounded to the nearest 10 and the stock value arrives empty.
+
+Evidence: `p9_report_admin.png`, `p9_reconciliation.png`, `p9_report_restricted.png`, `p9_checks_restricted.png`, `p9_no_credentials.png`.
+
+**Security limit of Import:** Unity Catalog applies the row filter and masks during the refresh, for the person who refreshes. The imported copy then has no filter of its own. So a refreshed file must not be shared with people who have fewer rights. Each person refreshes their own copy.
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -625,4 +680,9 @@ databricks bundle deploy -t prod
 - [Genie instructions, examples and prompt matching](https://docs.databricks.com/aws/en/genie-agents/tune-quality)
 - [Genie data access](https://docs.databricks.com/aws/en/genie-agents/concepts)
 - [Genie benchmarks](https://docs.databricks.com/aws/en/genie-agents/monitor)
+- [Power BI Desktop with Databricks](https://docs.databricks.com/aws/en/partners/bi/power-bi-desktop)
+- [Databricks connector for Power Query](https://learn.microsoft.com/en-us/power-query/connectors/databricks)
+- [Metric views in Power BI](https://docs.databricks.com/aws/en/partners/bi/power-bi/publish-metric-views)
+- [Power BI projects](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
+- [Power BI report format (PBIR)](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report)
 - [Genie Agent definition rules](https://docs.databricks.com/aws/en/genie-agents/manage-using-api)

@@ -1,0 +1,184 @@
+/// Weekly stock count per warehouse and item, imported from Gold
+table fct_inventory_snapshot
+	lineageTag: da640972-e513-53e7-a0eb-501de0e58832
+
+	/// Closing stock: units at the last count of the period. Never a sum over weeks
+	measure 'Units on hand' =
+			VAR last_count = MAX(fct_inventory_snapshot[snapshot_date])
+			RETURN CALCULATE(SUM(fct_inventory_snapshot[units_on_hand]), fct_inventory_snapshot[snapshot_date] = last_count)
+		formatString: #,##0
+		lineageTag: 2d0bdb8d-f300-56a4-848a-842db4cfb3c7
+
+	/// Closing units x purchase cost. Blank when the mask in Unity Catalog hides it
+	measure 'Stock value' =
+			VAR last_count = MAX(fct_inventory_snapshot[snapshot_date])
+			RETURN CALCULATE(SUM(fct_inventory_snapshot[stock_value]), fct_inventory_snapshot[snapshot_date] = last_count)
+		formatString: \$#,##0
+		lineageTag: 59c1084e-0684-5842-8524-8c4306afdd5f
+
+	/// Counted pairs with zero units, divided by counted pairs, at the last count
+	measure 'Stock-out rate' =
+			VAR last_count = MAX(fct_inventory_snapshot[snapshot_date])
+			VAR empty_pairs = CALCULATE(COUNTROWS(fct_inventory_snapshot), fct_inventory_snapshot[snapshot_date] = last_count, fct_inventory_snapshot[is_stock_out] = TRUE())
+			VAR counted_pairs = CALCULATE(COUNTA(fct_inventory_snapshot[is_stock_out]), fct_inventory_snapshot[snapshot_date] = last_count)
+			RETURN DIVIDE(empty_pairs + 0, counted_pairs)
+		formatString: 0.00%
+		lineageTag: 92083882-fc4d-5160-b545-887ae2fd00d9
+
+	/// Units sold divided by the weeks in the period
+	measure 'Average weekly demand' = DIVIDE(SUM(fct_weekly_demand[demand_units]) + 0, DISTINCTCOUNTNOBLANK(fct_inventory_snapshot[snapshot_date]))
+		formatString: #,##0
+		lineageTag: 63ed933b-55c8-5769-9bde-63c6e3073ea7
+
+	/// How long the closing stock lasts at the average weekly demand
+	measure 'Weeks of cover' = DIVIDE([Units on hand], [Average weekly demand])
+		formatString: #,##0.0
+		lineageTag: c4d3b5a3-746c-5377-982c-0672b28673f2
+
+	/// Stocked pairs with more than a year of cover, divided by stocked pairs, at the last count
+	measure 'Slow-mover share' =
+			VAR last_count = MAX(fct_inventory_snapshot[snapshot_date])
+			VAR slow_pairs = CALCULATE(COUNTROWS(fct_inventory_snapshot), fct_inventory_snapshot[snapshot_date] = last_count, fct_inventory_snapshot[is_slow_mover] = TRUE())
+			VAR judged_pairs = CALCULATE(COUNTA(fct_inventory_snapshot[is_slow_mover]), fct_inventory_snapshot[snapshot_date] = last_count)
+			RETURN DIVIDE(slow_pairs + 0, judged_pairs)
+		formatString: 0.0%
+		lineageTag: 6c46064e-d27b-5777-a8c1-0eb5ec17b26d
+
+	/// Rows the last refresh was allowed to read
+	measure 'Stock rows loaded' = COUNTROWS(fct_inventory_snapshot)
+		formatString: #,##0
+		lineageTag: cb29484e-83aa-5810-9cb4-478b6b74bc57
+
+	/// Warehouses the last refresh was allowed to read
+	measure 'Warehouses loaded' = COUNTROWS(dim_warehouse)
+		formatString: 0
+		lineageTag: 32a7e9b5-0036-5770-ac64-74ea7f6aa658
+
+	/// Rows with a stock value. 0 means the mask is active
+	measure 'Stock values readable' = COUNT(fct_inventory_snapshot[stock_value]) + 0
+		formatString: #,##0
+		lineageTag: e1279fbf-8cd6-5eee-82e5-6c368131a088
+
+	/// Items whose cost is not rounded to 10. 0 means the mask is active
+	measure 'Exact costs readable' = COUNTROWS(FILTER(dim_item, NOT ISBLANK(dim_item[wholesale_cost]) && MOD(dim_item[wholesale_cost], 10) <> 0)) + 0
+		formatString: #,##0
+		lineageTag: f010df3d-1ab8-5b92-9f23-f294bc319c3f
+
+	/// Latest count and the warehouses this user may see
+	measure 'Page caption' =
+			VAR warehouses = COUNTROWS(dim_warehouse)
+			VAR states = DISTINCTCOUNT(dim_warehouse[state])
+			RETURN "Last count " & FORMAT(MAX(fct_inventory_snapshot[snapshot_date]), "d mmm yyyy") & "  |  " & warehouses & IF(warehouses = 1, " warehouse", " warehouses") & " in " & states & IF(states = 1, " state", " states")
+		displayFolder: Captions
+		lineageTag: 3d5ea227-12ba-55f2-9cfc-763b9691693b
+
+	/// Stock value, or the word Hidden when the mask returns nothing
+	measure 'Stock value shown' = IF(NOT ISBLANK([Units on hand]), IF(ISBLANK([Stock value]), "Hidden", FORMAT([Stock value], "$#,##0")))
+		displayFolder: Captions
+		lineageTag: ddf8bf8e-954c-56b2-b3db-7f3fdf8504e2
+
+	/// Explains a hidden stock value
+	measure 'Stock value caption' = IF(NOT ISBLANK([Units on hand]) && ISBLANK([Stock value]), "Masked, no access to costs", "Closing units x purchase cost")
+		displayFolder: Captions
+		lineageTag: 3fa3ec38-e2cc-596f-86c1-b5af597ae3c3
+
+	/// Change between the first and last month
+	measure 'Units caption' =
+			VAR months = FILTER(VALUES(dim_date[month_start]), NOT ISBLANK([Units on hand]))
+			VAR first_month = MINX(months, dim_date[month_start])
+			VAR last_month = MAXX(months, dim_date[month_start])
+			VAR first_value = CALCULATE([Units on hand], dim_date[month_start] = first_month)
+			VAR last_value = CALCULATE([Units on hand], dim_date[month_start] = last_month)
+			RETURN IF(first_month = last_month, "One month selected", FORMAT(DIVIDE(last_value - first_value, first_value), "+0%;-0%;0%") & " from " & FORMAT(first_month, "mmm") & " to " & FORMAT(last_month, "mmm"))
+		displayFolder: Captions
+		lineageTag: efaa1bdd-a9dc-5001-8d5d-6f4160ce65f1
+
+	/// Change between the first and last month
+	measure 'Demand caption' =
+			VAR months = FILTER(VALUES(dim_date[month_start]), NOT ISBLANK([Units on hand]))
+			VAR first_month = MINX(months, dim_date[month_start])
+			VAR last_month = MAXX(months, dim_date[month_start])
+			VAR first_value = CALCULATE([Average weekly demand], dim_date[month_start] = first_month)
+			VAR last_value = CALCULATE([Average weekly demand], dim_date[month_start] = last_month)
+			RETURN IF(first_month = last_month, "One month selected", FORMAT(DIVIDE(last_value - first_value, first_value), "+0%;-0%;0%") & " from " & FORMAT(first_month, "mmm") & " to " & FORMAT(last_month, "mmm"))
+		displayFolder: Captions
+		lineageTag: dbed8ed3-a947-526f-bb14-e60f801bdd3b
+
+	/// Change between the first and last month
+	measure 'Cover caption' =
+			VAR months = FILTER(VALUES(dim_date[month_start]), NOT ISBLANK([Units on hand]))
+			VAR first_month = MINX(months, dim_date[month_start])
+			VAR last_month = MAXX(months, dim_date[month_start])
+			VAR first_value = CALCULATE([Weeks of cover], dim_date[month_start] = first_month)
+			VAR last_value = CALCULATE([Weeks of cover], dim_date[month_start] = last_month)
+			RETURN IF(first_month = last_month, "One month selected", FORMAT(DIVIDE(last_value - first_value, first_value), "+0%;-0%;0%") & " from " & FORMAT(first_month, "mmm") & " to " & FORMAT(last_month, "mmm"))
+		displayFolder: Captions
+		lineageTag: ffc1bd26-4a5d-5979-81e8-26073d980f25
+
+	/// State with the most stock and its share
+	measure 'State caption' =
+			VAR states = ADDCOLUMNS(VALUES(dim_warehouse[state]), "units", [Units on hand])
+			VAR top_state = TOPN(1, states, [units], DESC, dim_warehouse[state], ASC)
+			RETURN MAXX(top_state, dim_warehouse[state]) & " holds " & FORMAT(DIVIDE(MAXX(top_state, [units]), [Units on hand]), "0%") & " of the units"
+		displayFolder: Captions
+		lineageTag: 73889fe6-e18d-5ec9-94fb-3be111bcb9a3
+
+	column snapshot_date
+		dataType: dateTime
+		isHidden
+		formatString: dd MMM yyyy
+		lineageTag: 767ab638-a54c-5d11-b1c9-02feedee2e93
+		summarizeBy: none
+		sourceColumn: snapshot_date
+
+	column warehouse_key
+		dataType: int64
+		isHidden
+		lineageTag: df3e2eb3-d106-5488-b67e-b6defb523166
+		summarizeBy: none
+		sourceColumn: warehouse_key
+
+	column item_version_key
+		dataType: string
+		isHidden
+		lineageTag: 3fe6ba6a-f019-5ea9-b876-605401ef66f2
+		summarizeBy: none
+		sourceColumn: item_version_key
+
+	column units_on_hand
+		dataType: int64
+		lineageTag: e20128fd-a518-5c00-891b-5e054becbe7b
+		summarizeBy: none
+		sourceColumn: units_on_hand
+
+	column stock_value
+		dataType: double
+		lineageTag: ca23689d-0f3b-5034-9db0-b577ada8d6ce
+		summarizeBy: none
+		sourceColumn: stock_value
+
+	column is_stock_out
+		dataType: boolean
+		isHidden
+		lineageTag: 663abf67-6446-516d-9b72-44d9c557edc2
+		summarizeBy: none
+		sourceColumn: is_stock_out
+
+	column is_slow_mover
+		dataType: boolean
+		isHidden
+		lineageTag: fb783a0b-4415-5283-bc8b-b5de523b586a
+		summarizeBy: none
+		sourceColumn: is_slow_mover
+
+	partition fct_inventory_snapshot = m
+		mode: import
+		source =
+				let
+				    Source = DatabricksMultiCloud.Catalogs(ServerHostname, HttpPath, [Catalog = CatalogName, Database = null, EnableAutomaticProxyDiscovery = null]),
+				    Catalog = Source{[Name = CatalogName, Kind = "Database"]}[Data],
+				    Gold = Catalog{[Name = "gold", Kind = "Schema"]}[Data],
+				    Rows = Gold{[Name = "fct_inventory_snapshot"]}[Data],
+				    Columns = Table.SelectColumns(Rows, {"snapshot_date", "warehouse_key", "item_version_key", "units_on_hand", "stock_value", "is_stock_out", "is_slow_mover"})
+				in
+				    Columns

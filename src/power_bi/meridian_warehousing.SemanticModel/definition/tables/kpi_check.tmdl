@@ -1,0 +1,102 @@
+/// The same KPIs calculated by the metric view, per month. Only used to check the DAX
+table kpi_check
+	lineageTag: 5b8a92b0-7e3a-5747-803f-fa26ab3ec41c
+
+	/// Units on hand as calculated by the metric view
+	measure 'Units on hand (metric view)' = CALCULATE(SUM(kpi_check[units_on_hand]), TREATAS(VALUES(dim_date[month_start]), kpi_check[snapshot_month]))
+		formatString: #,##0
+		lineageTag: 88cd8d2c-a61b-55f0-99c5-587e4a8294f6
+
+	/// Weeks of cover as calculated by the metric view
+	measure 'Weeks of cover (metric view)' = CALCULATE(SUM(kpi_check[weeks_of_cover]), TREATAS(VALUES(dim_date[month_start]), kpi_check[snapshot_month]))
+		formatString: #,##0.0
+		lineageTag: 18da20fa-c7d6-521a-8ceb-5b714a7dbd2c
+
+	/// Average weekly demand as calculated by the metric view
+	measure 'Average weekly demand (metric view)' = CALCULATE(SUM(kpi_check[average_weekly_demand]), TREATAS(VALUES(dim_date[month_start]), kpi_check[snapshot_month]))
+		formatString: #,##0
+		lineageTag: ea7dcef3-22a2-5b36-b16c-8b17b46672db
+
+	/// Stock-out rate as calculated by the metric view
+	measure 'Stock-out rate (metric view)' = CALCULATE(SUM(kpi_check[stock_out_rate]), TREATAS(VALUES(dim_date[month_start]), kpi_check[snapshot_month]))
+		formatString: 0.00%
+		lineageTag: 98340fb2-4c8d-5941-a411-0bf2b0ee61e8
+
+	/// Slow-mover share as calculated by the metric view
+	measure 'Slow-mover share (metric view)' = CALCULATE(SUM(kpi_check[slow_mover_share]), TREATAS(VALUES(dim_date[month_start]), kpi_check[snapshot_month]))
+		formatString: 0.0%
+		lineageTag: 4717ad05-c937-53e2-a060-4e957d376f27
+
+	/// Largest gap between DAX and the metric view over all months and KPIs. Meaningful without a filter on state or a part of a month
+	measure 'Largest difference' =
+			MAXX(
+				VALUES(kpi_check[snapshot_month]),
+				VAR this_month = kpi_check[snapshot_month]
+				VAR gaps =
+					CALCULATETABLE(
+						{ABS([Units on hand] - [Units on hand (metric view)]), ABS([Weeks of cover] - [Weeks of cover (metric view)]), ABS([Average weekly demand] - [Average weekly demand (metric view)]), ABS([Stock-out rate] - [Stock-out rate (metric view)]), ABS([Slow-mover share] - [Slow-mover share (metric view)])},
+						dim_date[month_start] = this_month
+					)
+				RETURN MAXX(gaps, [Value])
+			)
+		formatString: 0.000000
+		lineageTag: a2e54b9d-1d31-5da7-afb7-73bb5fd621bf
+
+	/// Result of the comparison in words
+	measure 'Match caption' = IF([Largest difference] < 0.000001, "Every KPI matches", "KPIs do not match")
+		displayFolder: Captions
+		lineageTag: be5cd0bf-d742-5718-8964-32ec4acae56c
+
+	column snapshot_month
+		dataType: dateTime
+		isHidden
+		formatString: dd MMM yyyy
+		lineageTag: 9c1fea57-e55b-5757-9f52-b06fd8c13889
+		summarizeBy: none
+		sourceColumn: snapshot_month
+
+	column units_on_hand
+		dataType: int64
+		isHidden
+		lineageTag: 4b146ff7-917f-5f39-a5f4-6d6049f4ee07
+		summarizeBy: none
+		sourceColumn: units_on_hand
+
+	column weeks_of_cover
+		dataType: double
+		isHidden
+		lineageTag: 4ca008d6-83aa-5c19-8cf9-72db7e4f8884
+		summarizeBy: none
+		sourceColumn: weeks_of_cover
+
+	column average_weekly_demand
+		dataType: double
+		isHidden
+		lineageTag: 60f47485-fd7d-564c-8aea-f56fa3417504
+		summarizeBy: none
+		sourceColumn: average_weekly_demand
+
+	column stock_out_rate
+		dataType: double
+		isHidden
+		lineageTag: ada91217-1705-5658-adc0-d095bb594a9f
+		summarizeBy: none
+		sourceColumn: stock_out_rate
+
+	column slow_mover_share
+		dataType: double
+		isHidden
+		lineageTag: 77b66007-50be-5c6e-8fbd-7ee1b2d6d9c7
+		summarizeBy: none
+		sourceColumn: slow_mover_share
+
+	partition kpi_check = m
+		mode: import
+		source =
+				let
+				    Source = DatabricksMultiCloud.Catalogs(ServerHostname, HttpPath, [Catalog = CatalogName, Database = null, EnableAutomaticProxyDiscovery = null]),
+				    Catalog = Source{[Name = CatalogName, Kind = "Database"]}[Data],
+				    Query = "SELECT snapshot_month, MEASURE(units_on_hand) AS units_on_hand, MEASURE(weeks_of_cover) AS weeks_of_cover, MEASURE(average_weekly_demand) AS average_weekly_demand, MEASURE(stock_out_rate) AS stock_out_rate, MEASURE(slow_mover_share) AS slow_mover_share FROM " & CatalogName & ".gold.mv_inventory_kpis GROUP BY snapshot_month",
+				    Rows = Value.NativeQuery(Catalog, Query, null, [EnableFolding = true])
+				in
+				    Rows

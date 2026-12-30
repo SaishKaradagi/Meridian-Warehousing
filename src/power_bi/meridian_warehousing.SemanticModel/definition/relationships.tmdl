@@ -1,0 +1,23 @@
+relationship ad57b0fc-5257-5b55-a55c-235ab983c6bf
+	fromColumn: fct_inventory_snapshot.snapshot_date
+	toColumn: dim_date.calendar_date
+
+relationship 0110c929-9636-50ad-8d85-c826c93d274d
+	fromColumn: fct_inventory_snapshot.warehouse_key
+	toColumn: dim_warehouse.warehouse_key
+
+relationship 0db7a556-8b5c-58fe-a5da-92ade0d96bd4
+	fromColumn: fct_inventory_snapshot.item_version_key
+	toColumn: dim_item.item_version_key
+
+relationship a8e0dff3-2d74-561a-8b32-89c91ae00a16
+	fromColumn: fct_weekly_demand.snapshot_date
+	toColumn: dim_date.calendar_date
+
+relationship 8878d10a-98d1-5676-abf1-d3dd8302c03b
+	fromColumn: fct_weekly_demand.warehouse_key
+	toColumn: dim_warehouse.warehouse_key
+
+relationship 6703625d-532f-59df-814a-4ead4c160a5f
+	fromColumn: fct_weekly_demand.item_version_key
+	toColumn: dim_item.item_version_key

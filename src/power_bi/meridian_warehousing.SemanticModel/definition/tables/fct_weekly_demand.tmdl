@@ -1,0 +1,43 @@
+/// Units sold per week, warehouse and item, imported from Gold
+table fct_weekly_demand
+	lineageTag: 7a9f7b6e-43a7-5572-be32-9587aa89fba4
+
+	column snapshot_date
+		dataType: dateTime
+		isHidden
+		formatString: dd MMM yyyy
+		lineageTag: 189961e7-a352-569d-8ae4-5984e062ce97
+		summarizeBy: none
+		sourceColumn: snapshot_date
+
+	column warehouse_key
+		dataType: int64
+		isHidden
+		lineageTag: 79e39cfa-146a-57ca-9cca-b52fa24ba7ae
+		summarizeBy: none
+		sourceColumn: warehouse_key
+
+	column item_version_key
+		dataType: string
+		isHidden
+		lineageTag: 2fb1a3a1-5f6e-5ca0-aab3-bfc9f97b2ca6
+		summarizeBy: none
+		sourceColumn: item_version_key
+
+	column demand_units
+		dataType: int64
+		lineageTag: c4a33a7d-2945-51af-8a8b-21a53fe2fb05
+		summarizeBy: none
+		sourceColumn: demand_units
+
+	partition fct_weekly_demand = m
+		mode: import
+		source =
+				let
+				    Source = DatabricksMultiCloud.Catalogs(ServerHostname, HttpPath, [Catalog = CatalogName, Database = null, EnableAutomaticProxyDiscovery = null]),
+				    Catalog = Source{[Name = CatalogName, Kind = "Database"]}[Data],
+				    Gold = Catalog{[Name = "gold", Kind = "Schema"]}[Data],
+				    Rows = Gold{[Name = "fct_weekly_demand"]}[Data],
+				    Columns = Table.SelectColumns(Rows, {"snapshot_date", "warehouse_key", "item_version_key", "demand_units"})
+				in
+				    Columns

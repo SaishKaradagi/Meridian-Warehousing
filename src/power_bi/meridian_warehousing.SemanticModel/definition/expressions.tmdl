@@ -1,0 +1,11 @@
+/// SQL warehouse, Connection details, Server hostname
+expression ServerHostname = "REPLACE_WITH_SERVER_HOSTNAME" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: e6ec5329-09d6-5a51-b05f-bb77d00a572b
+
+/// SQL warehouse, Connection details, HTTP path
+expression HttpPath = "REPLACE_WITH_HTTP_PATH" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: f245ebc4-0a84-54c0-9622-fb773550b1c4
+
+/// Catalog of the environment
+expression CatalogName = "meridian_t08_dev" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 12a2d6fd-c4ec-59ef-b75c-a4bc6364a953
