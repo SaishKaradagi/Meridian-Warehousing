@@ -326,7 +326,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Purchase cost as this user may read it'"
+                  "Value": "'Purchase cost by item'"
                 }
               }
             },

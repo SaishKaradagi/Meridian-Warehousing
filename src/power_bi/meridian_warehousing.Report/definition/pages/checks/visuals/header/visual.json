@@ -66,7 +66,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Checks: same numbers and same security as Databricks'"
+                  "Value": "'Data checks: KPI reconciliation and access control'"
                 }
               }
             },
