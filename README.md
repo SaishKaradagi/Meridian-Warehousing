@@ -652,7 +652,7 @@ The same commands work on a laptop, for example `python scripts/deploy.py dev`.
 | Actions pinned to a commit | Version tags | A tag can be moved to other code later |
 | Deploy only, never run the job | Run the job after each deployment | The schedule decides when a week is loaded. A run would land an extra batch |
 
-The first release stopped at the sign-in and changed nothing in prod. After the secrets were corrected, the second attempt deployed. The token is revoked when the project ends.
+The first release stopped at the sign-in and changed nothing in prod. After the secrets were corrected, the second attempt deployed. The token was revoked at the end of the project, so a new release needs a new token. `scripts/deploy.py` still deploys from a laptop with OAuth.
 
 Evidence: `p5b_checks.png`, `p5b_approval.png`, `p5b_release.png`.
 
@@ -667,6 +667,8 @@ Evidence: `p5b_checks.png`, `p5b_approval.png`, `p5b_release.png`.
 After week 11, every week in `prod` has the same rows and units as in `dev`, all 22 quality checks passed, and no sensitive column is readable without a mask.
 
 The schedule is switched by a release started by hand (GitHub, Actions, Release to prod, Run workflow). It asks for the status and, if needed, another start time. The repository keeps the default: Monday 06:00, paused.
+
+The Genie Agent in `prod` was asked for weeks of cover and units on hand. It answered 45.6 weeks and 2,402,326 units, the same as the fact table. Stock value by state came back empty, because the mask applies.
 
 After the scheduled run `prod` holds 12 weeks of 5,000 stock rows, the last count is 19 December 2002 and no quality check failed. The next release paused the schedule and restored the weekly time.
 
@@ -688,7 +690,7 @@ All screenshots are in `evidence/`, named by phase. The query behind each result
 | 6 | Queries, KPI dashboard, restricted access | See [Serving](#serving) |
 | 7 | Operations dashboard and alert | See [Operations](#operations) |
 | 8 | Agent, benchmark and six tests, among them the follow-up, ambiguous, out-of-scope and sensitive questions | `p8_test_2_follow_up.png`, `p8_test_3_ambiguous.png`, `p8_test_4_out_of_scope.png`, `p8_test_5_sensitive.png`. The others: see [Genie Agent](#genie-agent) |
-| 9 | Power BI report, reconciliation, restricted refresh | See [Power BI](#power-bi) |
+| 9 | Power BI report, reconciliation, restricted refresh. The report file without credentials is `src/power_bi/meridian_warehousing.pbip` | See [Power BI](#power-bi) |
 | 10 | Scheduled run | See [Production run](#production-run) |
 
 ## Platform checks
@@ -697,6 +699,17 @@ All screenshots are in `evidence/`, named by phase. The query behind each result
 - `is_account_group_member` and `is_member` both recognise groups created in workspace settings. The project uses `is_account_group_member`.
 - System tables readable, with rows: `billing.usage`, `billing.list_prices`, `query.history`, `access.table_lineage` and `lakeflow` (`jobs`, `job_run_timeline`, `job_task_run_timeline`, `pipelines`, `pipeline_update_timeline`, `pipeline_events`).
 
+### Missing or preview features
+
+Checked against the workspace and the official documentation.
+
+| Feature | Status | Effect on the project |
+|---|---|---|
+| All mandatory features of the brief | Available | None had to be replaced |
+| Lakeflow Designer | The brief calls it Public Preview. The documentation page no longer shows that label (30 December 2026) | None. It is used as the brief asks |
+| Account console and account-level APIs | Not on Free Edition | Groups are created in the workspace settings. CI/CD uses the owner's token instead of a service principal |
+| Custom compute, R and Scala | Not on Free Edition | Everything runs serverless, in Python and SQL |
+
 ## Deviations from the brief
 
 | Deviation | Reason |
@@ -704,6 +717,10 @@ All screenshots are in `evidence/`, named by phase. The query behind each result
 | Extra catalog `meridian_t08_dev` | Two bundle targets in one Free Edition workspace need separate data |
 | Bundle created in Phase 0, not Phase 5 | Every object is deployed as code from the start |
 | Demo warehouse states in `dev` only | All 5 source warehouses are in Tennessee, so a state filter cannot restrict anything on the real data. `prod` keeps the real states and restricts by warehouse. `dev` assigns demo states (1 and 2 = TN, 3 and 4 = GA, 5 = KY) to prove the state level works with the same security code. One setting per target controls it. Rejected: real data only (state restriction could not be shown) and demo states everywhere (prod would hold invented values) |
+| The dashboard is refreshed by the last job task, not by a schedule of its own | The job has the schedule. The dashboard then refreshes only after the quality gate has passed |
+| Weeks 1 to 11 in `prod` were loaded by runs started by hand | One batch is one week, so the weekly schedule would need 11 weeks. Week 12 was loaded by the schedule |
+| Saved queries are created by a notebook, not by the bundle | Bundles have no resource type for saved queries |
+| The Power BI file is a text project (`.pbip`), not a `.pbix` | An imported `.pbix` holds data and the workspace address |
 
 ## Documentation used
 
