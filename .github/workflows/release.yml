@@ -1,0 +1,43 @@
+# Runs after a merge to main: checks, a manual approval, then the deployment to prod
+name: Release to prod
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "evidence/**", "src/power_bi/**"]   # Nothing to deploy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prod           # One deployment at a time. A running one is never cancelled
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    name: Deploy to prod
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production   # Holds the secrets and asks for an approval first
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: databricks/setup-cli@29d6ef6fff8633171b332ddf59dcf0989cb3c42f  # v1.33.0
+      # The bundle signs in with the profile "meridian", on a laptop and here
+      - name: Create the sign-in profile
+        env:
+          HOST: ${{ secrets.DATABRICKS_HOST }}
+          TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: |
+          umask 077
+          printf '[meridian]\nhost = %s\ntoken = %s\n' "$HOST" "$TOKEN" > ~/.databrickscfg
+      - run: python3 scripts/deploy.py prod
+      - name: Remove the sign-in profile
+        if: always()
+        run: rm -f ~/.databrickscfg

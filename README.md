@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 9, Power BI: complete. Next: Phase 10, production run.
+**Status:** Phase 9, Power BI: complete. CI/CD (extra): built, first release pending. Next: Phase 10, production run.
 
 ## Environments
 
@@ -51,6 +51,7 @@ databricks bundle deploy -t dev
 | Genie Agent, benchmarks | `resources/genie_agent.yml` | Genie Agents, `Meridian Warehousing Genie` |
 | Power BI report | `src/power_bi/`, a text project (PBIP) | Power BI Desktop, imported from `gold` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
+| CI/CD (extra) | `.github/workflows/`, `scripts/`, `tests/` | GitHub, Actions; prod is deployed after an approval |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
 
@@ -623,6 +624,36 @@ Evidence: `p9_report_admin.png`, `p9_reconciliation.png`, `p9_report_restricted.
 
 **Security limit of Import:** Unity Catalog applies the row filter and masks during the refresh, for the person who refreshes. The imported copy then has no filter of its own. So a refreshed file must not be shared with people who have fewer rights. Each person refreshes their own copy.
 
+## CI/CD
+
+Not part of the brief. It makes sure that nothing reaches prod without checks and an approval.
+
+```
+pull request  ->  checks                              no access to Databricks
+merge to main ->  checks  ->  approval  ->  deploy to prod
+```
+
+| Step | File | What it does |
+|---|---|---|
+| No secrets or private files | `scripts/check_repository.py` | Fails on tokens, keys, email addresses, workspace addresses and private files. The log names the line, never the value |
+| Bundle files | `scripts/check_bundle.py` | Compares `databricks.yml` and `resources/` with the schema of the pinned CLI version |
+| Unit tests | `tests/` | Runs the real quality rules, the duplicate rule, the point-in-time join and the Gold contract on a local Spark |
+| Deploy | `scripts/deploy.py` | Validates and deploys. Leaves out the Genie Agent while its tables do not exist |
+
+The same commands work on a laptop, for example `python scripts/deploy.py dev`.
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| Personal access token of the owner, short lifetime, in the protected GitHub environment `production` | Service principal with OIDC, which Databricks recommends | OIDC needs a service principal. On Free Edition there is no account console to manage one. It would also become a second owner of prod: the pipeline reads through the row filter as its owner, and the bundle state is stored in the owner's folder |
+| Pull requests get no Databricks access | `bundle validate` on every pull request | `validate` needs a login. Code that nobody has reviewed must not run next to a token |
+| Approval before prod | Deploy straight after the merge | One person must decide when the shared daily quota and prod are touched |
+| Actions pinned to a commit | Version tags | A tag can be moved to other code later |
+| Deploy only, never run the job | Run the job after each deployment | The schedule decides when a week is loaded. A run would land an extra batch |
+
+The token is revoked when the project ends. A deployment without a valid token fails and changes nothing.
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -686,3 +717,6 @@ Evidence: `p9_report_admin.png`, `p9_reconciliation.png`, `p9_report_restricted.
 - [Power BI projects](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
 - [Power BI report format (PBIR)](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report)
 - [Genie Agent definition rules](https://docs.databricks.com/aws/en/genie-agents/manage-using-api)
+- [GitHub Actions for Databricks](https://docs.databricks.com/aws/en/dev-tools/ci-cd/github)
+- [Workload identity federation for GitHub Actions](https://docs.databricks.com/aws/en/dev-tools/auth/provider-github)
+- [GitHub deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)
