@@ -1,0 +1,58 @@
+/// Items and price versions, imported from Gold
+table dim_item
+	lineageTag: a0ff9442-fd75-5b6a-9c16-71130658df2f
+
+	column item_version_key
+		dataType: string
+		isHidden
+		lineageTag: f43d2073-b12e-5415-8942-debd891e96dc
+		summarizeBy: none
+		sourceColumn: item_version_key
+
+	column product_name
+		dataType: string
+		lineageTag: eb70ca3f-2433-549e-a23a-59b184bdcdb4
+		summarizeBy: none
+		sourceColumn: product_name
+
+	column category
+		dataType: string
+		lineageTag: 14491916-0b5e-5438-8444-038369804085
+		summarizeBy: none
+		sourceColumn: category
+
+	column brand
+		dataType: string
+		lineageTag: 6b414336-add8-5e95-bc0a-94bc14cf4e73
+		summarizeBy: none
+		sourceColumn: brand
+
+	column current_price
+		dataType: double
+		lineageTag: e4c2df9a-63fc-524c-8fad-b4bc13633d64
+		summarizeBy: none
+		sourceColumn: current_price
+
+	column wholesale_cost
+		dataType: double
+		lineageTag: 433eedae-d662-5447-be29-95cdbc53ec69
+		summarizeBy: none
+		sourceColumn: wholesale_cost
+
+	column is_current
+		dataType: boolean
+		lineageTag: c2fafab1-2ff9-5099-854c-585ece08da16
+		summarizeBy: none
+		sourceColumn: is_current
+
+	partition dim_item = m
+		mode: import
+		source =
+				let
+				    Source = DatabricksMultiCloud.Catalogs(ServerHostname, HttpPath, [Catalog = CatalogName, Database = null, EnableAutomaticProxyDiscovery = null]),
+				    Catalog = Source{[Name = CatalogName, Kind = "Database"]}[Data],
+				    Gold = Catalog{[Name = "gold", Kind = "Schema"]}[Data],
+				    Rows = Gold{[Name = "dim_item"]}[Data],
+				    Columns = Table.SelectColumns(Rows, {"item_version_key", "product_name", "category", "brand", "current_price", "wholesale_cost", "is_current"})
+				in
+				    Columns

@@ -1,0 +1,374 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.7.0/schema.json",
+  "name": "reconciliation",
+  "position": {
+    "x": 16,
+    "y": 70,
+    "z": 14000,
+    "height": 180,
+    "width": 1248,
+    "tabOrder": 14000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "dim_date"
+                    }
+                  },
+                  "Property": "Month"
+                }
+              },
+              "queryRef": "dim_date.Month",
+              "nativeQueryRef": "Month"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_inventory_snapshot"
+                    }
+                  },
+                  "Property": "Units on hand"
+                }
+              },
+              "queryRef": "fct_inventory_snapshot.Units on hand",
+              "nativeQueryRef": "Units on hand",
+              "displayName": "Units"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "kpi_check"
+                    }
+                  },
+                  "Property": "Units on hand (metric view)"
+                }
+              },
+              "queryRef": "kpi_check.Units on hand (metric view)",
+              "nativeQueryRef": "Units on hand (metric view)",
+              "displayName": "Units MV"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_inventory_snapshot"
+                    }
+                  },
+                  "Property": "Weeks of cover"
+                }
+              },
+              "queryRef": "fct_inventory_snapshot.Weeks of cover",
+              "nativeQueryRef": "Weeks of cover",
+              "displayName": "Cover"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "kpi_check"
+                    }
+                  },
+                  "Property": "Weeks of cover (metric view)"
+                }
+              },
+              "queryRef": "kpi_check.Weeks of cover (metric view)",
+              "nativeQueryRef": "Weeks of cover (metric view)",
+              "displayName": "Cover MV"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_inventory_snapshot"
+                    }
+                  },
+                  "Property": "Average weekly demand"
+                }
+              },
+              "queryRef": "fct_inventory_snapshot.Average weekly demand",
+              "nativeQueryRef": "Average weekly demand",
+              "displayName": "Demand"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "kpi_check"
+                    }
+                  },
+                  "Property": "Average weekly demand (metric view)"
+                }
+              },
+              "queryRef": "kpi_check.Average weekly demand (metric view)",
+              "nativeQueryRef": "Average weekly demand (metric view)",
+              "displayName": "Demand MV"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_inventory_snapshot"
+                    }
+                  },
+                  "Property": "Stock-out rate"
+                }
+              },
+              "queryRef": "fct_inventory_snapshot.Stock-out rate",
+              "nativeQueryRef": "Stock-out rate",
+              "displayName": "Stock-out"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "kpi_check"
+                    }
+                  },
+                  "Property": "Stock-out rate (metric view)"
+                }
+              },
+              "queryRef": "kpi_check.Stock-out rate (metric view)",
+              "nativeQueryRef": "Stock-out rate (metric view)",
+              "displayName": "Stock-out MV"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "fct_inventory_snapshot"
+                    }
+                  },
+                  "Property": "Slow-mover share"
+                }
+              },
+              "queryRef": "fct_inventory_snapshot.Slow-mover share",
+              "nativeQueryRef": "Slow-mover share",
+              "displayName": "Slow movers"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "kpi_check"
+                    }
+                  },
+                  "Property": "Slow-mover share (metric view)"
+                }
+              },
+              "queryRef": "kpi_check.Slow-mover share (metric view)",
+              "nativeQueryRef": "Slow-mover share (metric view)",
+              "displayName": "Slow movers MV"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "dim_date"
+                  }
+                },
+                "Property": "Month"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "objects": {
+      "total": [
+        {
+          "properties": {
+            "totals": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "grid": [
+        {
+          "properties": {
+            "textSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "10D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "columnHeaders": [
+        {
+          "properties": {
+            "bold": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1F2937'"
+                    }
+                  }
+                }
+              }
+            },
+            "wordWrap": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'KPIs calculated in Power BI next to the metric view (MV)'"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#1F2937'"
+                    }
+                  }
+                }
+              }
+            },
+            "bold": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "11D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "background": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#FFFFFF'"
+                    }
+                  }
+                }
+              }
+            },
+            "transparency": {
+              "expr": {
+                "Literal": {
+                  "Value": "0D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "border": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "color": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#D1D5DB'"
+                    }
+                  }
+                }
+              }
+            },
+            "radius": {
+              "expr": {
+                "Literal": {
+                  "Value": "6D"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

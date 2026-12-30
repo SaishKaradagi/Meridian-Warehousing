@@ -1,0 +1,34 @@
+/// Warehouses, imported from Gold
+table dim_warehouse
+	lineageTag: 1bb17c8e-ad80-5b47-b3b5-8f7eff982d33
+
+	column warehouse_key
+		dataType: int64
+		isHidden
+		lineageTag: 0260ed87-3129-5682-bb61-e94171fd4041
+		summarizeBy: none
+		sourceColumn: warehouse_key
+
+	column warehouse_name
+		dataType: string
+		lineageTag: 6d4c07a8-fddb-5b65-ac38-d9cc2e35c1ff
+		summarizeBy: none
+		sourceColumn: warehouse_name
+
+	column state
+		dataType: string
+		lineageTag: 1b15465d-31f2-5570-859d-d9224a23371a
+		summarizeBy: none
+		sourceColumn: state
+
+	partition dim_warehouse = m
+		mode: import
+		source =
+				let
+				    Source = DatabricksMultiCloud.Catalogs(ServerHostname, HttpPath, [Catalog = CatalogName, Database = null, EnableAutomaticProxyDiscovery = null]),
+				    Catalog = Source{[Name = CatalogName, Kind = "Database"]}[Data],
+				    Gold = Catalog{[Name = "gold", Kind = "Schema"]}[Data],
+				    Rows = Gold{[Name = "dim_warehouse"]}[Data],
+				    Columns = Table.SelectColumns(Rows, {"warehouse_key", "warehouse_name", "state"})
+				in
+				    Columns

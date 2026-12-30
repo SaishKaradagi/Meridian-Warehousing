@@ -40,6 +40,7 @@ sync:
   exclude:
     - "*.md"
     - src/dashboards/*.lvdash.json   # Deployed as a resource, not as a second copy
+    - src/power_bi/**                # Opened in Power BI Desktop, not used by Databricks
     - project-context/**
     - evidence/**
 

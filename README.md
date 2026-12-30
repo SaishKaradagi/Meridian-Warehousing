@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 8 complete. Next: Phase 9, Power BI.
+**Status:** Phase 9, Power BI: built and reconciled, evidence in progress. Next: Phase 10, production run.
 
 ## Environments
 
@@ -49,6 +49,7 @@ databricks bundle deploy -t dev
 | Operations dashboard | `src/dashboards/operations.lvdash.json` | Dashboards, `Meridian Warehousing Operations` |
 | Alert on a failed run (stretch) | `resources/alerts.yml` | Alerts, `Meridian Warehousing latest run failed` |
 | Genie Agent, benchmarks | `resources/genie_agent.yml` | Genie Agents, `Meridian Warehousing Genie` |
+| Power BI report | `src/power_bi/`, a text project (PBIP) | Power BI Desktop, imported from `gold` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
@@ -568,6 +569,41 @@ databricks bundle run meridian_job -t prod
 databricks bundle deploy -t prod
 ```
 
+## Power BI
+
+The report is a Power BI project (PBIP): the model and the report are text files in `src/power_bi/`, so every measure is readable in Git.
+
+```
+python src/power_bi/prepare_report.py <folder outside the repository>
+```
+
+The command copies the project, fills in the server hostname and HTTP path, and prints the file to open. Git holds placeholders only.
+
+| Page | Content |
+|---|---|
+| Stock overview | Date slicer, 6 KPI cards, monthly trend of units and weeks of cover, units by warehouse state, KPIs by warehouse |
+| Checks | Each KPI next to the metric view, rows and warehouses loaded, readable stock values and costs |
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| Import | DirectQuery | One 2X-Small warehouse also serves the dashboards, Genie and the job. Import reads about 96,000 rows once per refresh. DirectQuery sends a query for every visual and click. Data changes once a week, so live queries add nothing |
+| OAuth sign-in | Personal access token | There is no secret to store, leak or revoke. Power BI keeps the sign-in on the computer, outside the report |
+| KPIs rebuilt in DAX and checked against the metric view | Metric view published as a semantic model | The Databricks connector cannot call `MEASURE()` from a visual. Publishing needs the Power BI service, a work account and more columns in the metric view |
+| Import the star schema | Import grouped KPI values | Closing balances and ratios cannot be added up again when the date or state changes |
+| Text project in Git | `.pbix` in Git | An imported `.pbix` holds data and the workspace address |
+
+### Reconciliation
+
+All five readable KPIs equal the metric view for October, November and December. The largest difference is 0.000000. The totals equal the AI/BI dashboard: 2,369,930 units and 44.4 weeks of cover.
+
+### Restricted refresh
+
+To be run.
+
+**Security limit of Import:** Unity Catalog applies the row filter and masks during the refresh, for the person who refreshes. The imported copy then has no filter of its own. So a refreshed file must not be shared with people who have fewer rights. Each person refreshes their own copy.
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -625,4 +661,9 @@ databricks bundle deploy -t prod
 - [Genie instructions, examples and prompt matching](https://docs.databricks.com/aws/en/genie-agents/tune-quality)
 - [Genie data access](https://docs.databricks.com/aws/en/genie-agents/concepts)
 - [Genie benchmarks](https://docs.databricks.com/aws/en/genie-agents/monitor)
+- [Power BI Desktop with Databricks](https://docs.databricks.com/aws/en/partners/bi/power-bi-desktop)
+- [Databricks connector for Power Query](https://learn.microsoft.com/en-us/power-query/connectors/databricks)
+- [Metric views in Power BI](https://docs.databricks.com/aws/en/partners/bi/power-bi/publish-metric-views)
+- [Power BI projects](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
+- [Power BI report format (PBIR)](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report)
 - [Genie Agent definition rules](https://docs.databricks.com/aws/en/genie-agents/manage-using-api)

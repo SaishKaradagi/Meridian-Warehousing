@@ -12,6 +12,11 @@ project-context/
 *.key
 *.token
 
+# Power BI: a .pbix or cache holds imported data and the workspace address
+*.pbix
+*.pbit
+**/.pbi/
+
 # Trainer material
 *.dbc
 
