@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.7.0/schema.json",
   "name": "date_slicer",
   "position": {
-    "x": 880,
+    "x": 900,
     "y": 8,
     "z": 2000,
-    "height": 92,
-    "width": 384,
+    "height": 72,
+    "width": 364,
     "tabOrder": 2000
   },
   "visual": {
@@ -59,6 +59,30 @@
             }
           }
         }
+      ],
+      "date": [
+        {
+          "properties": {
+            "textSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "11D"
+                }
+              }
+            },
+            "fontColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Literal": {
+                      "Value": "'#191919'"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "visualContainerObjects": {
@@ -75,7 +99,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'Date'"
+                  "Value": "'Count date'"
                 }
               }
             },
@@ -84,7 +108,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#1F2937'"
+                      "Value": "'#191919'"
                     }
                   }
                 }
@@ -153,7 +177,7 @@
                 "color": {
                   "expr": {
                     "Literal": {
-                      "Value": "'#D1D5DB'"
+                      "Value": "'#E1E5EB'"
                     }
                   }
                 }
@@ -162,7 +186,41 @@
             "radius": {
               "expr": {
                 "Literal": {
-                  "Value": "6D"
+                  "Value": "8D"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "padding": [
+        {
+          "properties": {
+            "left": {
+              "expr": {
+                "Literal": {
+                  "Value": "12D"
+                }
+              }
+            },
+            "right": {
+              "expr": {
+                "Literal": {
+                  "Value": "12D"
+                }
+              }
+            },
+            "top": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
+                }
+              }
+            },
+            "bottom": {
+              "expr": {
+                "Literal": {
+                  "Value": "8D"
                 }
               }
             }

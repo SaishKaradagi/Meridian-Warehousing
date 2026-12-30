@@ -42,6 +42,11 @@ table kpi_check
 		formatString: 0.000000
 		lineageTag: a2e54b9d-1d31-5da7-afb7-73bb5fd621bf
 
+	/// Result of the comparison in words
+	measure 'Match caption' = IF([Largest difference] < 0.000001, "Every KPI matches", "KPIs do not match")
+		displayFolder: Captions
+		lineageTag: be5cd0bf-d742-5718-8964-32ec4acae56c
+
 	column snapshot_month
 		dataType: dateTime
 		isHidden

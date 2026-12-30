@@ -581,7 +581,7 @@ The command copies the project, fills in the server hostname and HTTP path, and 
 
 | Page | Content |
 |---|---|
-| Stock overview | Date slicer, 6 KPI cards, monthly trend of units and weeks of cover, units by warehouse state, KPIs by warehouse |
+| Stock overview | Date slicer, 6 KPI cards, monthly trends of units, weekly demand and weeks of cover, units by warehouse state, warehouses compared |
 | Checks | Each KPI next to the metric view, rows and warehouses loaded, readable stock values and costs |
 
 ### Decisions
@@ -592,6 +592,8 @@ The command copies the project, fills in the server hostname and HTTP path, and 
 | OAuth sign-in | Personal access token | There is no secret to store, leak or revoke. Power BI keeps the sign-in on the computer, outside the report |
 | KPIs rebuilt in DAX and checked against the metric view | Metric view published as a semantic model | The Databricks connector cannot call `MEASURE()` from a visual. Publishing needs the Power BI service, a work account and more columns in the metric view |
 | Import the star schema | Import grouped KPI values | Closing balances and ratios cannot be added up again when the date or state changes |
+| Stock value shows "Hidden" when the mask returns NULL | Power BI default "(Blank)" | The reader sees that access is missing, not data. The `Stock value` measure itself stays blank |
+| Captions are DAX measures | Typed text | They follow the date slicer and the rows the user may read, for example "-35% from Oct to Dec" |
 | Text project in Git | `.pbix` in Git | An imported `.pbix` holds data and the workspace address |
 
 ### Reconciliation

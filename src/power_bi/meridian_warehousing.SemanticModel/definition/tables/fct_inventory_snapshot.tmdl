@@ -64,6 +64,65 @@ table fct_inventory_snapshot
 		formatString: #,##0
 		lineageTag: f010df3d-1ab8-5b92-9f23-f294bc319c3f
 
+	/// Latest count and the warehouses this user may see
+	measure 'Page caption' =
+			VAR warehouses = COUNTROWS(dim_warehouse)
+			VAR states = DISTINCTCOUNT(dim_warehouse[state])
+			RETURN "Last count " & FORMAT(MAX(fct_inventory_snapshot[snapshot_date]), "d mmm yyyy") & "  |  " & warehouses & IF(warehouses = 1, " warehouse", " warehouses") & " in " & states & IF(states = 1, " state", " states")
+		displayFolder: Captions
+		lineageTag: 3d5ea227-12ba-55f2-9cfc-763b9691693b
+
+	/// Stock value, or the word Hidden when the mask returns nothing
+	measure 'Stock value shown' = IF(NOT ISBLANK([Units on hand]), IF(ISBLANK([Stock value]), "Hidden", FORMAT([Stock value], "$#,##0")))
+		displayFolder: Captions
+		lineageTag: ddf8bf8e-954c-56b2-b3db-7f3fdf8504e2
+
+	/// Explains a hidden stock value
+	measure 'Stock value caption' = IF(NOT ISBLANK([Units on hand]) && ISBLANK([Stock value]), "Masked, no access to costs", "Closing units x purchase cost")
+		displayFolder: Captions
+		lineageTag: 3fa3ec38-e2cc-596f-86c1-b5af597ae3c3
+
+	/// Change between the first and last month
+	measure 'Units caption' =
+			VAR months = FILTER(VALUES(dim_date[month_start]), NOT ISBLANK([Units on hand]))
+			VAR first_month = MINX(months, dim_date[month_start])
+			VAR last_month = MAXX(months, dim_date[month_start])
+			VAR first_value = CALCULATE([Units on hand], dim_date[month_start] = first_month)
+			VAR last_value = CALCULATE([Units on hand], dim_date[month_start] = last_month)
+			RETURN IF(first_month = last_month, "One month selected", FORMAT(DIVIDE(last_value - first_value, first_value), "+0%;-0%;0%") & " from " & FORMAT(first_month, "mmm") & " to " & FORMAT(last_month, "mmm"))
+		displayFolder: Captions
+		lineageTag: efaa1bdd-a9dc-5001-8d5d-6f4160ce65f1
+
+	/// Change between the first and last month
+	measure 'Demand caption' =
+			VAR months = FILTER(VALUES(dim_date[month_start]), NOT ISBLANK([Units on hand]))
+			VAR first_month = MINX(months, dim_date[month_start])
+			VAR last_month = MAXX(months, dim_date[month_start])
+			VAR first_value = CALCULATE([Average weekly demand], dim_date[month_start] = first_month)
+			VAR last_value = CALCULATE([Average weekly demand], dim_date[month_start] = last_month)
+			RETURN IF(first_month = last_month, "One month selected", FORMAT(DIVIDE(last_value - first_value, first_value), "+0%;-0%;0%") & " from " & FORMAT(first_month, "mmm") & " to " & FORMAT(last_month, "mmm"))
+		displayFolder: Captions
+		lineageTag: dbed8ed3-a947-526f-bb14-e60f801bdd3b
+
+	/// Change between the first and last month
+	measure 'Cover caption' =
+			VAR months = FILTER(VALUES(dim_date[month_start]), NOT ISBLANK([Units on hand]))
+			VAR first_month = MINX(months, dim_date[month_start])
+			VAR last_month = MAXX(months, dim_date[month_start])
+			VAR first_value = CALCULATE([Weeks of cover], dim_date[month_start] = first_month)
+			VAR last_value = CALCULATE([Weeks of cover], dim_date[month_start] = last_month)
+			RETURN IF(first_month = last_month, "One month selected", FORMAT(DIVIDE(last_value - first_value, first_value), "+0%;-0%;0%") & " from " & FORMAT(first_month, "mmm") & " to " & FORMAT(last_month, "mmm"))
+		displayFolder: Captions
+		lineageTag: ffc1bd26-4a5d-5979-81e8-26073d980f25
+
+	/// State with the most stock and its share
+	measure 'State caption' =
+			VAR states = ADDCOLUMNS(VALUES(dim_warehouse[state]), "units", [Units on hand])
+			VAR top_state = TOPN(1, states, [units], DESC, dim_warehouse[state], ASC)
+			RETURN MAXX(top_state, dim_warehouse[state]) & " holds " & FORMAT(DIVIDE(MAXX(top_state, [units]), [Units on hand]), "0%") & " of the units"
+		displayFolder: Captions
+		lineageTag: 73889fe6-e18d-5ec9-94fb-3be111bcb9a3
+
 	column snapshot_date
 		dataType: dateTime
 		isHidden
