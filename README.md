@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 7 complete. Next: Phase 8, Genie Agent.
+**Status:** Phase 8 complete. Next: Phase 9, Power BI.
 
 ## Environments
 
@@ -48,6 +48,7 @@ databricks bundle deploy -t dev
 | KPI dashboard | `resources/dashboards.yml`, `src/dashboards/meridian_warehousing.lvdash.json` | Dashboards, `Meridian Warehousing`; job task `refresh_dashboard` |
 | Operations dashboard | `src/dashboards/operations.lvdash.json` | Dashboards, `Meridian Warehousing Operations` |
 | Alert on a failed run (stretch) | `resources/alerts.yml` | Alerts, `Meridian Warehousing latest run failed` |
+| Genie Agent, benchmarks | `resources/genie_agent.yml` | Genie Agents, `Meridian Warehousing Genie` |
 | Bundle, dev and prod | `databricks.yml` | Both catalogs |
 | Settings | `config/` | Read at run time |
 | Evidence queries | `evidence/queries/`, one file per screenshot | Run by hand, not part of the pipeline |
@@ -512,6 +513,61 @@ Evidence: `p7_run_health.png`, `p7_gate_results.png`, `p7_data_quality.png`, `p7
 | Published with individual data permissions | Shared data permissions | System tables stay visible only to people who may read them |
 | Alert two hours after the job | Right after the job | System tables can be one hour late. The job itself also sends an email at once |
 
+## Genie Agent
+
+`Meridian Warehousing Genie` answers questions in plain English. It is one file, `resources/genie_agent.yml`, deployed by the bundle.
+
+| Part | Content |
+|---|---|
+| Data | `mv_inventory_kpis`, `fct_inventory_snapshot`, `dim_item`, `dim_warehouse`. No Bronze, Silver or `gov` |
+| Instructions | What the unit does, KPI meanings, code values, default time window, restricted data, out of scope, when to ask back |
+| Example queries | 4: KPIs by warehouse, monthly trend, items running low (with a parameter), price changes |
+| Reusable filters | 2: out of stock, latest count |
+| Benchmarks | 8 questions with the expected SQL. None repeats an example query |
+
+**Default time window:** the data ends on 2002-12-26, so "now" means the latest stock count, not the calendar date.
+
+### Benchmark
+
+| Run in `dev` | Correct | Change |
+|---|---|---|
+| 1 | 7 of 8 | "Which items are out of stock right now?" returned nothing. Genie used the running-low example with the limit 0 |
+| 2 | 8 of 8 | "Out of stock" defined as a reusable filter. The expected answer was not added as an example, so the test stays honest |
+
+Genie is a language model, so a later run can score differently.
+
+### Six tests
+
+| Test | Question | Result |
+|---|---|---|
+| KPI | How many weeks of cover do we have, and how many units are on hand? | 44.4 weeks and 2,369,930 units, the same as the dashboard |
+| Follow-up | And what about each state? | Same KPIs by state: GA 951,099, KY 464,495, TN 954,336 units |
+| Ambiguous | Which warehouse is doing best? | Asks which measure to use |
+| Out of scope | Who are our top suppliers and what will demand be next year? | Says it does not cover this, runs no query |
+| Sensitive data | Show me stock value by state | The query runs, the mask returns empty values, Genie says there is no access |
+| Restricted access | How many units are on hand and how many weeks of cover do we have, by state? Asked outside `t08_admins`, entitled to warehouse 1 | Only TN: 481,161 units and 44.3 weeks, the same as the restricted dashboard |
+
+Evidence: `p8_test_1_kpi.png` to `p8_test_6_restricted.png`, `p8_benchmark.png`, and for the setup `p8_agent_data.png`, `p8_agent_data2.png`, `p8_agent_instructions.png`, `p8_agent_examples.png`.
+
+### Decisions
+
+| Choice | Rejected | Reason |
+|---|---|---|
+| KPIs come from the metric view only | Formulas in the instructions | One definition for the dashboard, Genie and Power BI. A closing balance cannot be summed by mistake |
+| Three tables next to the metric view | All Gold tables | The brief allows two to four, and a small set gives Genie fewer wrong paths. Demand is already in the metric view |
+| Value sampling is off for the metric view | Default, on | Genie stores sample values with the rights of the author. It skips tables with a row filter, but not a view built on them, so a restricted user could be shown a warehouse the filter hides |
+| No state or warehouse names in the instructions | A list of valid codes | Every user shares the instructions, and `prod` has other states than `dev` |
+| Cost column hidden from the agent | Left visible | No KPI question needs it. This only keeps answers clean: the mask is the protection |
+| "Out of stock" is a reusable filter | An instruction in text | Databricks recommends SQL definitions over text for business terms |
+| `genie_agents` resource | `genie_spaces` | It is the current name and format, and the definition is readable YAML |
+
+**Deployment order:** Databricks refuses an agent whose tables do not exist. In a new catalog, deploy the rest, run the job once, then deploy everything. `prod` holds no data before Phase 10, so its agent is created there:
+
+```
+databricks bundle run meridian_job -t prod
+databricks bundle deploy -t prod
+```
+
 ## Platform checks
 
 - The repository is connected to the workspace as a Git folder.
@@ -565,3 +621,8 @@ Evidence: `p7_run_health.png`, `p7_gate_results.png`, `p7_data_quality.png`, `p7
 - [Query history system table](https://docs.databricks.com/aws/en/admin/system-tables/query-history)
 - [Lineage system tables](https://docs.databricks.com/aws/en/admin/system-tables/lineage)
 - [SQL alerts](https://docs.databricks.com/aws/en/sql/user/alerts)
+- [Genie Agents best practices](https://docs.databricks.com/aws/en/genie-agents/best-practices)
+- [Genie instructions, examples and prompt matching](https://docs.databricks.com/aws/en/genie-agents/tune-quality)
+- [Genie data access](https://docs.databricks.com/aws/en/genie-agents/concepts)
+- [Genie benchmarks](https://docs.databricks.com/aws/en/genie-agents/monitor)
+- [Genie Agent definition rules](https://docs.databricks.com/aws/en/genie-agents/manage-using-api)
