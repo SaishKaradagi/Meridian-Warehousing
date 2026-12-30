@@ -3,7 +3,7 @@
 Project Meridian capstone, trainee 08, Package 07: inventory, demand and stock cover.
 A governed lakehouse on Databricks Free Edition, built from `samples.tpcds_sf1` and deployed with Declarative Automation Bundles.
 
-**Status:** Phase 8, Genie Agent: built and benchmarked, evidence in progress. Next: Phase 9, Power BI.
+**Status:** Phase 8 complete. Next: Phase 9, Power BI.
 
 ## Environments
 
@@ -545,7 +545,9 @@ Genie is a language model, so a later run can score differently.
 | Ambiguous | Which warehouse is doing best? | Asks which measure to use |
 | Out of scope | Who are our top suppliers and what will demand be next year? | Says it does not cover this, runs no query |
 | Sensitive data | Show me stock value by state | The query runs, the mask returns empty values, Genie says there is no access |
-| Restricted access | First question again, outside `t08_admins` | To be run |
+| Restricted access | How many units are on hand and how many weeks of cover do we have, by state? Asked outside `t08_admins`, entitled to warehouse 1 | Only TN: 481,161 units and 44.3 weeks, the same as the restricted dashboard |
+
+Evidence: `p8_test_1_kpi.png` to `p8_test_6_restricted.png`, `p8_benchmark.png`, and for the setup `p8_agent_data.png`, `p8_agent_data2.png`, `p8_agent_instructions.png`, `p8_agent_examples.png`.
 
 ### Decisions
 
